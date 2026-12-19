@@ -1,0 +1,59 @@
+@import "tailwindcss";
+
+@theme {
+  --font-sans: "IBM Plex Sans", "Segoe UI", sans-serif;
+  --font-mono: "IBM Plex Mono", ui-monospace, monospace;
+  --color-ink: #e7eef8;
+  --color-muted: #b6c2d4;
+  --color-faint: #8b9bb3;
+  --color-navy-950: #070b14;
+  --color-navy-900: #0c1322;
+  --color-navy-850: #111a2e;
+  --color-navy-800: #17233a;
+  --color-navy-700: #22304c;
+  --color-line: #2a3a56;
+  --color-line-strong: #3a4e70;
+}
+
+@layer base {
+  html,
+  body,
+  #root {
+    height: 100%;
+  }
+
+  body {
+    margin: 0;
+    background: var(--color-navy-950);
+    color: var(--color-ink);
+    font-family: var(--font-sans);
+    -webkit-font-smoothing: antialiased;
+  }
+
+  :focus-visible {
+    outline: 2px solid #22d3ee;
+    outline-offset: 2px;
+  }
+
+  ::selection {
+    background: rgb(34 211 238 / 0.28);
+    color: #f8fbff;
+  }
+}
+
+.app-scroll {
+  scrollbar-width: thin;
+  scrollbar-color: #3a4e70 transparent;
+}
+
+.app-scroll::-webkit-scrollbar {
+  width: 10px;
+  height: 10px;
+}
+
+.app-scroll::-webkit-scrollbar-thumb {
+  background: #3a4e70;
+  border: 2px solid transparent;
+  border-radius: 999px;
+  background-clip: content-box;
+}

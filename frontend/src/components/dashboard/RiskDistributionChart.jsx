@@ -2,14 +2,22 @@ import { Cell, Pie, PieChart, ResponsiveContainer, Tooltip } from 'recharts'
 import Panel from '../ui/Panel'
 import ChartTooltip from './ChartTooltip'
 
-export default function RiskDistributionChart({ distribution, averageRisk, className }) {
+export default function RiskDistributionChart({
+  distribution,
+  averageRisk,
+  className,
+  title = 'Risk Distribution',
+  description = 'Open assessments grouped by severity.',
+  action,
+}) {
   const total = distribution.reduce((sum, item) => sum + item.value, 0)
 
   return (
     <Panel
       className={className}
-      title="Risk Distribution"
-      description="Open assessments grouped by severity."
+      title={title}
+      description={description}
+      action={action}
     >
       <div className="grid items-center gap-4 sm:grid-cols-[minmax(0,1fr)_9.5rem]">
         <div className="relative h-56 min-w-0">
@@ -38,18 +46,21 @@ export default function RiskDistributionChart({ distribution, averageRisk, class
           </div>
         </div>
         <ul className="space-y-3">
-          {distribution.map((item) => (
-            <li key={item.name} className="flex items-center justify-between gap-3 text-sm">
-              <span className="flex items-center gap-2 text-muted">
-                <span className="size-2 rounded-full" style={{ background: item.color }} />
-                {item.name}
-              </span>
-              <span className="font-mono text-xs text-ink">
-                {item.value}
-                <span className="ml-1 text-faint">{Math.round((item.value / total) * 100)}%</span>
-              </span>
-            </li>
-          ))}
+          {distribution.map((item) => {
+            const percent = total > 0 ? Math.round((item.value / total) * 100) : 0
+            return (
+              <li key={item.name} className="flex items-center justify-between gap-3 text-sm">
+                <span className="flex items-center gap-2 text-muted">
+                  <span className="size-2 rounded-full" style={{ background: item.color }} />
+                  {item.name}
+                </span>
+                <span className="font-mono text-xs text-ink">
+                  {item.value}
+                  <span className="ml-1 text-faint">{percent}%</span>
+                </span>
+              </li>
+            )
+          })}
         </ul>
       </div>
     </Panel>

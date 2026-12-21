@@ -32,7 +32,12 @@ const styles = {
   Critical: 'border-rose-500/40 bg-rose-500/15 text-rose-200',
   Open: 'border-cyan-400/30 bg-cyan-400/10 text-cyan-300',
   Investigating: 'border-amber-400/30 bg-amber-400/10 text-amber-300',
+  Reviewed: 'border-violet-400/30 bg-violet-400/10 text-violet-300',
+  Resolved: 'border-emerald-400/30 bg-emerald-400/10 text-emerald-300',
   Contained: 'border-emerald-400/30 bg-emerald-400/10 text-emerald-300',
+  Success: 'border-emerald-400/30 bg-emerald-400/10 text-emerald-300',
+  Failed: 'border-rose-400/30 bg-rose-400/10 text-rose-300',
+  'MFA Challenge': 'border-amber-400/30 bg-amber-400/10 text-amber-300',
 }
 
 const dotStyles = {
@@ -47,6 +52,11 @@ const dotStyles = {
   Low: 'bg-emerald-400',
   Medium: 'bg-amber-400',
   High: 'bg-rose-400',
+  Critical: 'bg-rose-500',
+  Open: 'bg-cyan-400',
+  Investigating: 'bg-amber-400',
+  Reviewed: 'bg-violet-400',
+  Resolved: 'bg-emerald-400',
   Pass: 'bg-emerald-400',
   Warning: 'bg-amber-400',
   Fail: 'bg-rose-400',

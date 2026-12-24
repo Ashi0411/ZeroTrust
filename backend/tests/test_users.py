@@ -92,7 +92,7 @@ def test_env(monkeypatch: pytest.MonkeyPatch):
     )
 
     admin_user = User(
-        email="admin@abctech.local",
+        email="admin@abctech.com",
         password_hash=hash_password("AdminPass!2026"),
         full_name="Alice Admin",
         department="Security",
@@ -100,21 +100,21 @@ def test_env(monkeypatch: pytest.MonkeyPatch):
         mfa_enabled=True,
     )
     manager_user = User(
-        email="manager@abctech.local",
+        email="manager@abctech.com",
         password_hash=hash_password("ManagerPass!2026"),
         full_name="Bob Manager",
         department="Finance",
         status=UserStatus.ACTIVE,
     )
     employee_user = User(
-        email="employee@abctech.local",
+        email="employee@abctech.com",
         password_hash=hash_password("EmployeePass!2026"),
         full_name="Cara Employee",
         department="HR",
         status=UserStatus.ACTIVE,
     )
     suspended_user = User(
-        email="suspended@abctech.local",
+        email="suspended@abctech.com",
         password_hash=hash_password("SuspendPass!2026"),
         full_name="Dan Suspended",
         department="IT",
@@ -175,7 +175,7 @@ def test_admin_user_crud_and_password_hash_exclusion(test_env) -> None:
         "/api/users",
         headers=admin_headers,
         json={
-            "email": "  New.Analyst@ABCTech.Local ",
+            "email": "  New.Analyst@ABCTech.Com ",
             "password": "StrongPassword!1",
             "full_name": "Nora Analyst",
             "department": "Security",
@@ -184,7 +184,7 @@ def test_admin_user_crud_and_password_hash_exclusion(test_env) -> None:
     )
     assert create_resp.status_code == 201
     created = create_resp.json()
-    assert created["email"] == "new.analyst@abctech.local"
+    assert created["email"] == "new.analyst@abctech.com"
     assert created["full_name"] == "Nora Analyst"
     assert created["department"] == "Security"
     assert created["status"] == "ACTIVE"
@@ -204,7 +204,7 @@ def test_admin_user_crud_and_password_hash_exclusion(test_env) -> None:
     # Get by ID
     get_resp = client.get(f"/api/users/{user_id}", headers=admin_headers)
     assert get_resp.status_code == 200
-    assert get_resp.json()["email"] == "new.analyst@abctech.local"
+    assert get_resp.json()["email"] == "new.analyst@abctech.com"
     assert "password_hash" not in get_resp.json()
 
     # Update user attributes & status
@@ -248,7 +248,7 @@ def test_list_users_search_filter_sort_and_pagination(test_env) -> None:
     assert resp.status_code == 200
     body = resp.json()
     assert body["total"] == 1
-    assert body["items"][0]["email"] == "employee@abctech.local"
+    assert body["items"][0]["email"] == "employee@abctech.com"
     assert "password_hash" not in body["items"][0]
 
     # Filter by role name (case-insensitive)
@@ -264,7 +264,7 @@ def test_list_users_search_filter_sort_and_pagination(test_env) -> None:
     )
     assert role_id_resp.status_code == 200
     assert role_id_resp.json()["total"] == 1
-    assert role_id_resp.json()["items"][0]["email"] == "manager@abctech.local"
+    assert role_id_resp.json()["items"][0]["email"] == "manager@abctech.com"
 
     # Filter by department + status
     dept_status_resp = client.get(
@@ -274,7 +274,7 @@ def test_list_users_search_filter_sort_and_pagination(test_env) -> None:
     )
     assert dept_status_resp.status_code == 200
     assert dept_status_resp.json()["total"] == 1
-    assert dept_status_resp.json()["items"][0]["email"] == "suspended@abctech.local"
+    assert dept_status_resp.json()["items"][0]["email"] == "suspended@abctech.com"
 
     # Sort ascending by full_name + pagination (page_size=2)
     page1 = client.get(
@@ -311,7 +311,7 @@ def test_user_profile_get_and_update_safe_fields_only(test_env) -> None:
     get_resp = client.get("/api/users/me/profile", headers=emp_headers)
     assert get_resp.status_code == 200
     profile = get_resp.json()
-    assert profile["email"] == "employee@abctech.local"
+    assert profile["email"] == "employee@abctech.com"
     assert [r["name"] for r in profile["roles"]] == ["Employee"]
     assert profile["permissions"] == ["resource:hr:access"]
     assert "password_hash" not in profile
@@ -488,7 +488,7 @@ def test_invalid_inputs_and_duplicate_email(test_env) -> None:
         "/api/users",
         headers=admin_headers,
         json={
-            "email": "weak@abctech.local",
+            "email": "weak@abctech.com",
             "password": "short",
             "full_name": "Weak Pass",
         },
@@ -513,7 +513,7 @@ def test_invalid_inputs_and_duplicate_email(test_env) -> None:
         "/api/users",
         headers=admin_headers,
         json={
-            "email": "ADMIN@abctech.local",
+            "email": "ADMIN@abctech.com",
             "password": "StrongPassword!1",
             "full_name": "Duplicate Admin",
         },
@@ -530,7 +530,7 @@ def test_invalid_inputs_and_duplicate_email(test_env) -> None:
         "/api/users",
         headers=admin_headers,
         json={
-            "email": "orphanrole@abctech.local",
+            "email": "orphanrole@abctech.com",
             "password": "StrongPassword!1",
             "full_name": "Orphan Role",
             "role_ids": [str(uuid4())],
@@ -575,7 +575,7 @@ def test_unauthorized_and_rbac_enforcement(test_env) -> None:
             "/api/users",
             headers=emp_headers,
             json={
-                "email": "nope@abctech.local",
+                "email": "nope@abctech.com",
                 "password": "StrongPassword!1",
                 "full_name": "Nope User",
             },

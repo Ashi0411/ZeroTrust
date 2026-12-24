@@ -76,9 +76,9 @@ class AccessRequest(Base, UUIDPrimaryKeyMixin):
         nullable=True,
         index=True,
     )
-    # FK constraint to `devices.id` will be added once the `devices` table migration lands.
     device_id: Mapped[uuid.UUID | None] = mapped_column(
         Uuid(as_uuid=True),
+        ForeignKey("devices.id", ondelete="SET NULL"),
         nullable=True,
         index=True,
     )

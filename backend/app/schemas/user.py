@@ -81,7 +81,7 @@ class UserResponse(BaseModel):
     model_config = ConfigDict(from_attributes=True)
 
     id: UUID
-    email: EmailStr
+    email: str
     full_name: str
     department: str | None = None
     status: UserStatus
@@ -100,7 +100,7 @@ class UserProfileResponse(BaseModel):
     model_config = ConfigDict(from_attributes=True)
 
     id: UUID
-    email: EmailStr
+    email: str
     full_name: str
     department: str | None = None
     status: UserStatus
@@ -124,10 +124,12 @@ class UserCreateRequest(BaseModel):
     status: UserStatus = UserStatus.ACTIVE
     role_ids: list[UUID] = Field(default_factory=list)
 
-    @field_validator("email")
+    @field_validator("email", mode="before")
     @classmethod
-    def normalize_email(cls, value: EmailStr) -> str:
-        return str(value).strip().lower()
+    def normalize_email(cls, value: object) -> object:
+        if isinstance(value, str):
+            return value.strip().lower()
+        return value
 
     @field_validator("password")
     @classmethod

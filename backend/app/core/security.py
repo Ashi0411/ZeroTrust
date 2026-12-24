@@ -1,5 +1,6 @@
 """Password hashing (Argon2id), JWT management, token hashing, and rate limiting."""
 
+import base64
 import hashlib
 import re
 import secrets
@@ -13,6 +14,7 @@ from uuid import UUID
 import jwt
 from argon2 import PasswordHasher, Type
 from argon2.exceptions import InvalidHashError, VerificationError, VerifyMismatchError
+from cryptography.fernet import Fernet, InvalidToken
 from fastapi import status
 
 from app.core.config import get_settings
@@ -157,6 +159,79 @@ def create_password_reset_token(*, user_id: UUID, password_hash: str) -> str:
         "exp": int(exp.timestamp()),
     }
     return jwt.encode(payload, _get_jwt_secret(), algorithm=settings.jwt_algorithm)
+
+
+def create_step_up_token(
+    *,
+    user_id: UUID,
+    session_id: UUID,
+    access_request_id: UUID | None = None,
+) -> tuple[str, int]:
+    """Create a short-lived step-up MFA proof token tied to user, session, and optional request."""
+    settings = get_settings()
+    now = datetime.now(UTC)
+    delta = timedelta(minutes=settings.step_up_token_expire_minutes)
+    payload: dict[str, Any] = {
+        "sub": str(user_id),
+        "session_id": str(session_id),
+        "access_request_id": str(access_request_id) if access_request_id else None,
+        "type": "step_up_mfa",
+        "iat": int(now.timestamp()),
+        "exp": int((now + delta).timestamp()),
+    }
+    token = jwt.encode(payload, _get_jwt_secret(), algorithm=settings.jwt_algorithm)
+    return token, int(delta.total_seconds())
+
+
+def _get_fernet() -> Fernet:
+    settings = get_settings()
+    raw_key = settings.mfa_encryption_key.strip()
+    if raw_key:
+        try:
+            return Fernet(raw_key.encode("utf-8"))
+        except Exception:
+            derived = base64.urlsafe_b64encode(hashlib.sha256(raw_key.encode("utf-8")).digest())
+            return Fernet(derived)
+    if settings.app_env.lower() == "production":
+        raise AppException(
+            code="SERVER_MISCONFIGURED",
+            message="MFA encryption key is not configured.",
+            status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
+        )
+    dev_key = base64.urlsafe_b64encode(hashlib.sha256(_DEV_FALLBACK_JWT_SECRET.encode("utf-8")).digest())
+    return Fernet(dev_key)
+
+
+def encrypt_mfa_secret(plaintext_secret: str) -> str:
+    """Encrypt a TOTP base32 secret at rest using Fernet."""
+    return _get_fernet().encrypt(plaintext_secret.encode("utf-8")).decode("utf-8")
+
+
+def decrypt_mfa_secret(encrypted_secret: str) -> str:
+    """Decrypt a stored TOTP secret."""
+    try:
+        return _get_fernet().decrypt(encrypted_secret.encode("utf-8")).decode("utf-8")
+    except InvalidToken as exc:
+        raise AppException(
+            code="MFA_SECRET_DECRYPTION_FAILED",
+            message="Unable to verify MFA configuration.",
+            status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
+        ) from exc
+
+
+def generate_recovery_codes(count: int = 8) -> list[str]:
+    """Generate human-readable single-use recovery codes (e.g. XXXX-XXXX)."""
+    codes: list[str] = []
+    for _ in range(count):
+        raw = secrets.token_hex(4).upper()
+        codes.append(f"{raw[:4]}-{raw[4:]}")
+    return codes
+
+
+def hash_recovery_code(user_id: UUID, code: str) -> str:
+    """Hash a recovery code bound to the user ID (normalized uppercase, hyphens ignored)."""
+    normalized = code.strip().upper().replace("-", "").replace(" ", "")
+    return hashlib.sha256(f"{user_id}:{normalized}".encode()).hexdigest()
 
 
 def decode_token(token: str, expected_type: str) -> dict[str, Any]:

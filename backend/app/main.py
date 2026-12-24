@@ -4,7 +4,7 @@ from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 
 from app.api.health import router as health_router
-from app.api.routers import access, auth, iam, mfa, policies, resources
+from app.api.routers import access, auth, iam, mfa, policies, resources, users
 from app.core.config import get_settings
 from app.core.exceptions import register_exception_handlers
 from app.core.logging import configure_logging
@@ -41,6 +41,7 @@ def create_app() -> FastAPI:
     application.include_router(policies.router, prefix=api_prefix)
     application.include_router(resources.router, prefix=api_prefix)
     application.include_router(access.router, prefix=api_prefix)
+    application.include_router(users.router, prefix=api_prefix)
 
     return application
 

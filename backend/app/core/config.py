@@ -32,6 +32,10 @@ class Settings(BaseSettings):
     mfa_encryption_key: str = ""
     step_up_token_expire_minutes: int = 5
     password_reset_expire_minutes: int = 30
+    max_failed_login_attempts: int = 5
+    account_lockout_minutes: int = 15
+    auth_rate_limit_requests: int = 20
+    auth_rate_limit_window_seconds: int = 60
 
     @field_validator("api_prefix")
     @classmethod

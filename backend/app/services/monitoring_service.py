@@ -119,10 +119,12 @@ class SecurityMonitoringService:
     ) -> tuple[SecurityEvent, AuditLog, SecurityAlert | None]:
         ts = _as_utc(event_payload.get("created_at") or utc_now())
         decision = _coerce_decision(event_payload.get("decision"))
-        severity = str(event_payload.get("severity") or ("HIGH" if decision == AccessDecision.DENY else "MEDIUM")).upper()
+        default_sev = "HIGH" if decision == AccessDecision.DENY else "MEDIUM"
+        severity = str(event_payload.get("severity") or default_sev).upper()
         event_type = str(event_payload.get("event_type") or "ACCESS_DECISION")
         source = _coerce_source(event_payload.get("source"), default=AlertSource.PDP)
-        summary = str(event_payload.get("summary") or f"{event_type} ({decision.value if decision else severity})")
+        fallback_summary = f"{event_type} ({decision.value if decision else severity})"
+        summary = str(event_payload.get("summary") or fallback_summary)
         details = dict(event_payload.get("details") or {})
         user_id = event_payload.get("user_id")
         device_id = event_payload.get("device_id")

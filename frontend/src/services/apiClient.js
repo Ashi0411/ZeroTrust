@@ -1,27 +1,36 @@
-import { env } from '../config/env'
+/**
+ * Backwards-compatible wrapper around the centralized Axios client (`./api`).
+ *
+ * Existing services (`dashboardService`, `deviceService`, `riskService`,
+ * `behaviourService`) continue calling `apiRequest(path, options)` while
+ * automatically inheriting JWT attachment, `X-Device-Id`, token refresh,
+ * and normalized FastAPI `ApiError` handling.
+ */
 
-export class ApiError extends Error {
-  constructor(status, message) {
-    super(message)
-    this.name = 'ApiError'
-    this.status = status
-  }
-}
+import api, { ApiError } from './api'
+
+export { ApiError }
 
 export async function apiRequest(path, options = {}) {
-  const response = await fetch(`${env.apiBaseUrl}${path}`, {
-    ...options,
-    headers: {
-      Accept: 'application/json',
-      ...(options.body ? { 'Content-Type': 'application/json' } : {}),
-      ...options.headers,
-    },
-  })
-
-  if (!response.ok) {
-    throw new ApiError(response.status, `Request to ${path} failed (${response.status})`)
+  const { method = 'GET', body, headers, params, signal } = options
+  let data = body
+  if (typeof body === 'string') {
+    try {
+      data = JSON.parse(body)
+    } catch {
+      data = body
+    }
   }
 
+  const response = await api.request({
+    url: path,
+    method,
+    data,
+    headers,
+    params,
+    signal,
+  })
+
   if (response.status === 204) return null
-  return response.json()
+  return response.data
 }

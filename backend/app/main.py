@@ -4,16 +4,44 @@ from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 
 from app.api.health import router as health_router
-from app.api.routers import access, auth, devices, iam, mfa, policies, resources, risk, users
+from app.api.routers import (
+    access,
+    analytics,
+    auth,
+    dashboard,
+    devices,
+    iam,
+    mfa,
+    policies,
+    resources,
+    risk,
+    security,
+    users,
+)
 from app.core.config import get_settings
 from app.core.exceptions import register_exception_handlers
 from app.core.logging import configure_logging
 from app.middleware.request_context import RequestContextMiddleware
+from app.services.analytics_service import analytics_service
+from app.services.device_service import device_service
+from app.services.monitoring_service import monitoring_service
+from app.services.risk_service import risk_service
+from app.services.user_service import user_service
+
+
+def _wire_internal_services() -> None:
+    """Connect in-process modular monolith services per INTEGRATION_CONTRACT.md."""
+    user_service.set_monitoring_service(monitoring_service)
+    device_service.set_monitoring_service(monitoring_service)
+    analytics_service.set_monitoring_service(monitoring_service)
+    risk_service.set_analytics_service(analytics_service)
+    risk_service.set_monitoring_service(monitoring_service)
 
 
 def create_app() -> FastAPI:
     settings = get_settings()
     configure_logging(debug=settings.debug)
+    _wire_internal_services()
 
     application = FastAPI(
         title=settings.app_name,
@@ -44,6 +72,9 @@ def create_app() -> FastAPI:
     application.include_router(users.router, prefix=api_prefix)
     application.include_router(devices.router, prefix=api_prefix)
     application.include_router(risk.router, prefix=api_prefix)
+    application.include_router(analytics.router, prefix=api_prefix)
+    application.include_router(security.router, prefix=api_prefix)
+    application.include_router(dashboard.router, prefix=api_prefix)
 
     return application
 

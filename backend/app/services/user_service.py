@@ -70,6 +70,10 @@ class UserManagementService:
     ) -> None:
         self._monitoring = monitoring_service
 
+    def set_monitoring_service(self, monitoring_service: SecurityMonitoringServiceProtocol) -> None:
+        """Attach the live Security Monitoring service for append-only audit logging."""
+        self._monitoring = monitoring_service
+
     def _emit_audit(
         self,
         db: Session,

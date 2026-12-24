@@ -360,8 +360,12 @@ class RiskAssessmentService:
             )
         )
 
-        # 3. Repeated failed logins >= 5 (20)
-        failed_attempts = int(user.failed_login_attempts or 0)
+        # 3. Repeated failed logins >= 5 (20) — checks account counter & recent login_history
+        history_failures = 0
+        count_fn = getattr(self._analytics, "count_recent_failed_logins", None)
+        if callable(count_fn):
+            history_failures = int(count_fn(db, user.id, 30) or 0)
+        failed_attempts = max(int(user.failed_login_attempts or 0), history_failures)
         failed_triggered = failed_attempts >= FAILED_LOGIN_THRESHOLD
         failed_detail = (
             f"{failed_attempts} failed login attempts recorded "

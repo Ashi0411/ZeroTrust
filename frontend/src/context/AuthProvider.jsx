@@ -106,9 +106,16 @@ export default function AuthProvider({ children }) {
   }, [])
 
   const login = useCallback(
-    async ({ email, password }) => {
+    async ({ email, password, simulateMfa = false }) => {
       setAuthError(null)
       if (!env.useApi) {
+        if (simulateMfa) {
+          return {
+            mfaRequired: true,
+            mfaToken: `preview-mfa-token-${Date.now()}`,
+            user: null,
+          }
+        }
         const preview = {
           ...PREVIEW_ADMIN_USER,
           email: email || PREVIEW_ADMIN_USER.email,
@@ -140,12 +147,29 @@ export default function AuthProvider({ children }) {
   )
 
   const completeMfaLogin = useCallback(
-    async ({ mfaToken, otpCode }) => {
+    async ({ mfaToken, otpCode = '', recoveryCode = '', email = '' }) => {
       setAuthError(null)
-      const response = await api.post('/mfa/verify-login', {
-        mfa_token: mfaToken,
-        otp_code: otpCode,
-      })
+      if (!env.useApi) {
+        if (!otpCode.trim() && !recoveryCode.trim()) {
+          throw new Error('Enter a 6-digit TOTP code or a recovery code.')
+        }
+        if (otpCode.trim() && !/^\d{6}$/.test(otpCode.trim())) {
+          throw new Error('Authenticator code must be 6 digits.')
+        }
+        const preview = {
+          ...PREVIEW_ADMIN_USER,
+          email: email || PREVIEW_ADMIN_USER.email,
+          mfa_enabled: true,
+        }
+        setUser(preview)
+        return preview
+      }
+
+      const payload = { mfa_token: mfaToken }
+      if (otpCode.trim()) payload.otp_code = otpCode.trim()
+      if (recoveryCode.trim()) payload.recovery_code = recoveryCode.trim()
+
+      const response = await api.post('/mfa/verify-login', payload)
       const data = response.data ?? {}
       setAuthTokens({
         accessToken: data.access_token ?? data.accessToken,
@@ -157,6 +181,10 @@ export default function AuthProvider({ children }) {
     },
     [refreshProfile],
   )
+
+  const setMfaEnabledState = useCallback((enabled) => {
+    setUser((current) => (current ? { ...current, mfa_enabled: Boolean(enabled) } : current))
+  }, [])
 
   const register = useCallback(async ({ email, password, fullName, department }) => {
     setAuthError(null)
@@ -214,6 +242,7 @@ export default function AuthProvider({ children }) {
       isLoading,
       authError,
       setAuthError,
+      setMfaEnabledState,
       login,
       completeMfaLogin,
       register,
@@ -226,6 +255,7 @@ export default function AuthProvider({ children }) {
       user,
       isLoading,
       authError,
+      setMfaEnabledState,
       login,
       completeMfaLogin,
       register,

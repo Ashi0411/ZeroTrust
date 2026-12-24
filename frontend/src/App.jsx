@@ -14,7 +14,14 @@ import AccessLogsPage from './pages/AccessLogsPage'
 import BehaviourAnalyticsPage from './pages/BehaviourAnalyticsPage'
 import DashboardPage from './pages/DashboardPage'
 import DeviceManagementPage from './pages/DeviceManagementPage'
+import ForgotPasswordPage from './pages/ForgotPasswordPage'
+import IamManagementPage from './pages/IamManagementPage'
+import LoginPage from './pages/LoginPage'
+import MfaSetupPage from './pages/MfaSetupPage'
+import MfaVerifyPage from './pages/MfaVerifyPage'
 import NotFoundPage from './pages/NotFoundPage'
+import RegisterPage from './pages/RegisterPage'
+import ResetPasswordPage from './pages/ResetPasswordPage'
 import RiskAssessmentPage from './pages/RiskAssessmentPage'
 import SecurityMonitoringPage from './pages/SecurityMonitoringPage'
 import SettingsPage from './pages/SettingsPage'
@@ -25,72 +32,13 @@ export default function App() {
       <ToastProvider>
         <AuthProvider>
           <Routes>
-            {/* Public Auth & MFA Verification Routes */}
+            {/* Public Auth & Login MFA Verification Routes */}
             <Route element={<AuthLayout />}>
-              <Route
-                path="/login"
-                element={
-                  <ModulePlaceholderPage
-                    title="Sign in to ZeroTrust"
-                    description="Authenticate with your ABC Technologies credentials and persistent browser X-Device-Id."
-                    apiPrefix="/api/auth/login"
-                    plannedPrompt="Prompt 07"
-                    actions={[
-                      { label: 'Register', to: '/register' },
-                      { label: 'Forgot password', to: '/forgot-password' },
-                      { label: 'Console', to: '/' },
-                    ]}
-                  />
-                }
-              />
-              <Route
-                path="/register"
-                element={
-                  <ModulePlaceholderPage
-                    title="Employee Self-Registration"
-                    description="Creates a least-privilege Employee account via Minal's Auth backend."
-                    apiPrefix="/api/auth/register"
-                    plannedPrompt="Prompt 07"
-                    actions={[{ label: 'Back to sign in', to: '/login' }]}
-                  />
-                }
-              />
-              <Route
-                path="/forgot-password"
-                element={
-                  <ModulePlaceholderPage
-                    title="Reset Password Request"
-                    description="Initiates password recovery through the authentication service."
-                    apiPrefix="/api/auth/forgot-password"
-                    plannedPrompt="Prompt 07"
-                    actions={[{ label: 'Back to sign in', to: '/login' }]}
-                  />
-                }
-              />
-              <Route
-                path="/reset-password"
-                element={
-                  <ModulePlaceholderPage
-                    title="Complete Password Reset"
-                    description="Submit recovery token and strong new password."
-                    apiPrefix="/api/auth/reset-password"
-                    plannedPrompt="Prompt 07"
-                    actions={[{ label: 'Back to sign in', to: '/login' }]}
-                  />
-                }
-              />
-              <Route
-                path="/mfa-verify"
-                element={
-                  <ModulePlaceholderPage
-                    title="MFA Verification Challenge"
-                    description="Verify your 6-digit TOTP authenticator code or recovery code to complete sign-in."
-                    apiPrefix="/api/mfa/verify-login"
-                    plannedPrompt="Prompt 07"
-                    actions={[{ label: 'Back to sign in', to: '/login' }]}
-                  />
-                }
-              />
+              <Route path="/login" element={<LoginPage />} />
+              <Route path="/register" element={<RegisterPage />} />
+              <Route path="/forgot-password" element={<ForgotPasswordPage />} />
+              <Route path="/reset-password" element={<ResetPasswordPage />} />
+              <Route path="/mfa-verify" element={<MfaVerifyPage />} />
             </Route>
 
             {/* Protected ZeroTrust Application Routes */}
@@ -140,7 +88,7 @@ export default function App() {
                         title="Admin User Management"
                         description="Search, create, update, activate/deactivate enterprise users and assign existing IAM roles."
                         apiPrefix="/api/users"
-                        plannedPrompt="Prompt 09"
+                        plannedPrompt="Prompt 08"
                         roles={USER_DIRECTORY_ROLES}
                       />
                     }
@@ -148,32 +96,10 @@ export default function App() {
                 </Route>
 
                 <Route element={<ProtectedRoute allowedRoles={ADMIN_ONLY_ROLES} />}>
-                  <Route
-                    path="iam"
-                    element={
-                      <ModulePlaceholderPage
-                        title="IAM Roles & Permissions"
-                        description="Manage RBAC roles, permission catalog, and role-permission assignments."
-                        apiPrefix="/api/iam"
-                        plannedPrompt="Prompt 08"
-                        roles={ADMIN_ONLY_ROLES}
-                      />
-                    }
-                  />
+                  <Route path="iam" element={<IamManagementPage />} />
                 </Route>
 
-                <Route
-                  path="mfa"
-                  element={
-                    <ModulePlaceholderPage
-                      title="Multi-Factor Authentication Setup"
-                      description="Enroll TOTP authenticator app, verify setup, view recovery codes, or disable MFA."
-                      apiPrefix="/api/mfa"
-                      plannedPrompt="Prompt 07"
-                      roles={['Admin', 'Security Analyst', 'Manager', 'Employee']}
-                    />
-                  }
-                />
+                <Route path="mfa" element={<MfaSetupPage />} />
 
                 <Route
                   path="profile"
@@ -182,7 +108,7 @@ export default function App() {
                       title="My Profile"
                       description="View assigned roles/permissions and update safe identity fields (full name, department)."
                       apiPrefix="/api/users/me/profile"
-                      plannedPrompt="Prompt 09"
+                      plannedPrompt="Prompt 08"
                       roles={['Admin', 'Security Analyst', 'Manager', 'Employee']}
                     />
                   }

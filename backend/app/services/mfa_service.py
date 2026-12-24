@@ -211,8 +211,7 @@ class MFAService:
             mfa_enabled=True,
             recovery_codes=plaintext_codes,
             message=(
-                "MFA enabled successfully. Store these recovery codes securely; "
-                "they will not be shown again."
+                "MFA enabled successfully. Store these recovery codes securely; they will not be shown again."
             ),
         )
 

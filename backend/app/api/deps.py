@@ -1,6 +1,7 @@
-"""Shared FastAPI dependencies including JWT & session validation."""
+"""Shared FastAPI dependencies: JWT/session auth and RBAC authorization guards."""
 
-from dataclasses import dataclass
+from collections.abc import Callable
+from dataclasses import dataclass, field
 from datetime import UTC, datetime
 from uuid import UUID
 
@@ -16,6 +17,7 @@ from app.database.session import get_db
 from app.models.auth import UserSession
 from app.models.user import User
 from app.services.auth_service import AuthService
+from app.services.iam_service import IAMService
 
 bearer_scheme = HTTPBearer(auto_error=False)
 
@@ -32,6 +34,7 @@ class AuthContext:
     session: UserSession
     roles: list[str]
     mfa_verified: bool
+    permissions: list[str] = field(default_factory=list)
 
 
 def get_current_auth_context(
@@ -88,11 +91,13 @@ def get_current_auth_context(
         )
 
     roles = AuthService.get_user_roles(db, user.id)
+    permissions = IAMService.get_user_permissions(db, user.id)
     return AuthContext(
         user=user,
         session=session,
         roles=roles,
         mfa_verified=bool(session.mfa_verified),
+        permissions=permissions,
     )
 
 
@@ -101,4 +106,45 @@ def get_current_user(auth: AuthContext = Depends(get_current_auth_context)) -> U
     return auth.user
 
 
-__all__ = ["AuthContext", "get_current_auth_context", "get_current_user", "get_db"]
+def require_role(*allowed_roles: str) -> Callable[[AuthContext], AuthContext]:
+    """Dependency factory enforcing that the authenticated user holds at least one allowed role."""
+    allowed_set = set(allowed_roles)
+
+    def _dependency(auth: AuthContext = Depends(get_current_auth_context)) -> AuthContext:
+        if not (set(auth.roles) & allowed_set):
+            raise AppException(
+                code="FORBIDDEN",
+                message="You do not have the required role to perform this action.",
+                status_code=status.HTTP_403_FORBIDDEN,
+            )
+        return auth
+
+    return _dependency
+
+
+def require_permission(*required_permissions: str) -> Callable[[AuthContext], AuthContext]:
+    """Dependency factory enforcing that the authenticated user holds all required permissions."""
+    required_set = set(required_permissions)
+
+    def _dependency(auth: AuthContext = Depends(get_current_auth_context)) -> AuthContext:
+        if "Admin" in auth.roles:
+            return auth
+        if not required_set.issubset(set(auth.permissions)):
+            raise AppException(
+                code="FORBIDDEN",
+                message="You do not have the required permission to perform this action.",
+                status_code=status.HTTP_403_FORBIDDEN,
+            )
+        return auth
+
+    return _dependency
+
+
+__all__ = [
+    "AuthContext",
+    "get_current_auth_context",
+    "get_current_user",
+    "get_db",
+    "require_permission",
+    "require_role",
+]

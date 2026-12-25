@@ -20,11 +20,14 @@ import LoginPage from './pages/LoginPage'
 import MfaSetupPage from './pages/MfaSetupPage'
 import MfaVerifyPage from './pages/MfaVerifyPage'
 import NotFoundPage from './pages/NotFoundPage'
+import ProfilePage from './pages/ProfilePage'
 import RegisterPage from './pages/RegisterPage'
 import ResetPasswordPage from './pages/ResetPasswordPage'
 import RiskAssessmentPage from './pages/RiskAssessmentPage'
 import SecurityMonitoringPage from './pages/SecurityMonitoringPage'
 import SettingsPage from './pages/SettingsPage'
+import UserDetailsPage from './pages/UserDetailsPage'
+import UserManagementPage from './pages/UserManagementPage'
 
 export default function App() {
   return (
@@ -81,18 +84,8 @@ export default function App() {
                 </Route>
 
                 <Route element={<ProtectedRoute allowedRoles={USER_DIRECTORY_ROLES} />}>
-                  <Route
-                    path="users"
-                    element={
-                      <ModulePlaceholderPage
-                        title="Admin User Management"
-                        description="Search, create, update, activate/deactivate enterprise users and assign existing IAM roles."
-                        apiPrefix="/api/users"
-                        plannedPrompt="Prompt 08"
-                        roles={USER_DIRECTORY_ROLES}
-                      />
-                    }
-                  />
+                  <Route path="users" element={<UserManagementPage />} />
+                  <Route path="users/:userId" element={<UserDetailsPage />} />
                 </Route>
 
                 <Route element={<ProtectedRoute allowedRoles={ADMIN_ONLY_ROLES} />}>
@@ -100,19 +93,7 @@ export default function App() {
                 </Route>
 
                 <Route path="mfa" element={<MfaSetupPage />} />
-
-                <Route
-                  path="profile"
-                  element={
-                    <ModulePlaceholderPage
-                      title="My Profile"
-                      description="View assigned roles/permissions and update safe identity fields (full name, department)."
-                      apiPrefix="/api/users/me/profile"
-                      plannedPrompt="Prompt 08"
-                      roles={['Admin', 'Security Analyst', 'Manager', 'Employee']}
-                    />
-                  }
-                />
+                <Route path="profile" element={<ProfilePage />} />
 
                 <Route path="settings" element={<SettingsPage />} />
                 <Route path="*" element={<NotFoundPage />} />

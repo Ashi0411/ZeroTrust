@@ -141,5 +141,15 @@ export const navigation = [
 ]
 
 export function matchNavigation(pathname) {
-  return navigation.find((item) => item.to === pathname) ?? null
+  const exact = navigation.find((item) => item.to === pathname)
+  if (exact) return exact
+  if (pathname.startsWith('/users/')) {
+    return {
+      label: 'User Details',
+      to: '/users',
+      title: 'User Details',
+      description: 'Inspect identity standing, account status, and assigned IAM roles.',
+    }
+  }
+  return null
 }

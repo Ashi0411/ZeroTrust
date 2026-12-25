@@ -24,6 +24,8 @@ import ProfilePage from './pages/ProfilePage'
 import RegisterPage from './pages/RegisterPage'
 import ResetPasswordPage from './pages/ResetPasswordPage'
 import RiskAssessmentPage from './pages/RiskAssessmentPage'
+import SecurityAlertsPage from './pages/SecurityAlertsPage'
+import SecurityEventsPage from './pages/SecurityEventsPage'
 import SecurityMonitoringPage from './pages/SecurityMonitoringPage'
 import SettingsPage from './pages/SettingsPage'
 import UserBehaviourDetailsPage from './pages/UserBehaviourDetailsPage'
@@ -70,6 +72,8 @@ export default function App() {
                   <Route path="behaviour" element={<BehaviourAnalyticsPage />} />
                   <Route path="behaviour/users/:userId" element={<UserBehaviourDetailsPage />} />
                   <Route path="monitoring" element={<SecurityMonitoringPage />} />
+                  <Route path="monitoring/events" element={<SecurityEventsPage />} />
+                  <Route path="monitoring/alerts" element={<SecurityAlertsPage />} />
                   <Route path="logs" element={<AccessLogsPage />} />
                   <Route
                     path="policies"

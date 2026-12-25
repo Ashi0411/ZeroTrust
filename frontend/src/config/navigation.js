@@ -159,5 +159,21 @@ export function matchNavigation(pathname) {
       description: 'Computed behavioural baseline, login history, activities, and detected anomalies.',
     }
   }
+  if (pathname === '/monitoring/events') {
+    return {
+      label: 'Security Events',
+      to: '/monitoring',
+      title: 'Security Events',
+      description: 'Real-time PDP access decisions (ALLOW / STEP_UP_MFA / DENY) and security telemetry.',
+    }
+  }
+  if (pathname === '/monitoring/alerts') {
+    return {
+      label: 'Security Alerts',
+      to: '/monitoring',
+      title: 'Security Alerts',
+      description: 'Unified active and historical alerts across RISK, UBA, PDP, and AUTH sources.',
+    }
+  }
   return null
 }

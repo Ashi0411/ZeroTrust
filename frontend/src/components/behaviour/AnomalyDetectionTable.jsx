@@ -3,24 +3,26 @@ import {
   CheckCircle2,
   ChevronLeft,
   ChevronRight,
-  ClipboardCheck,
   Eye,
-  Radar,
   RotateCcw,
+  UserRound,
 } from 'lucide-react'
+import { Link } from 'react-router-dom'
+import {
+  formatAnomalyType,
+  formatUtcTimestamp,
+} from '../../config/analyticsConfig'
 import { cx } from '../../utils/cx'
 import AnomalyScoreBar from '../ui/AnomalyScoreBar'
 import DataTable from '../ui/DataTable'
 import Panel from '../ui/Panel'
 import StatusBadge from '../ui/StatusBadge'
 
-const pageSizeOptions = [8, 12, 20]
+const pageSizeOptions = [10, 20, 50]
 
 function ActionIconButton({ label, onClick, disabled, tone = 'default', children }) {
   const tones = {
     default: 'text-muted hover:bg-navy-800 hover:text-ink',
-    amber: 'text-muted hover:bg-amber-400/15 hover:text-amber-300',
-    violet: 'text-muted hover:bg-violet-400/15 hover:text-violet-300',
     emerald: 'text-muted hover:bg-emerald-400/15 hover:text-emerald-300',
   }
 
@@ -54,16 +56,11 @@ export default function AnomalyDetectionTable({
   pageSize,
   onPageChange,
   onPageSizeChange,
-  sortBy,
-  sortDirection,
-  onSortColumn,
   loading,
   selectedAnomalyId,
   hasActiveFilters,
   onResetFilters,
   onViewDetails,
-  onInvestigate,
-  onReview,
   onResolve,
 }) {
   const startIndex = totalFiltered === 0 ? 0 : (page - 1) * pageSize + 1
@@ -74,7 +71,9 @@ export default function AnomalyDetectionTable({
       key: 'id',
       label: 'Anomaly ID',
       render: (row) => (
-        <span className="whitespace-nowrap font-mono text-xs font-medium text-ink">{row.id}</span>
+        <span className="whitespace-nowrap font-mono text-xs font-medium text-ink">
+          {row.id.slice(0, 8)}
+        </span>
       ),
     },
     {
@@ -82,59 +81,48 @@ export default function AnomalyDetectionTable({
       label: 'User',
       render: (row) => (
         <div className="min-w-0">
-          <p className="truncate font-mono text-xs text-ink">{row.user.username}</p>
-          <p className="truncate text-[11px] text-faint">{row.user.department}</p>
+          <Link
+            to={`/behaviour/users/${row.user_id}`}
+            data-no-row-click
+            onClick={(event) => event.stopPropagation()}
+            className="block truncate font-mono text-xs text-cyan-300 hover:text-cyan-200 hover:underline"
+          >
+            {row.user?.email ?? row.user_id}
+          </Link>
+          <p className="truncate text-[11px] text-faint">
+            {row.user?.full_name ?? 'User'}
+            {row.user?.department ? ` · ${row.user.department}` : ''}
+          </p>
         </div>
       ),
     },
     {
-      key: 'activityType',
-      label: 'Activity Type',
+      key: 'anomaly_type',
+      label: 'Detection Rule',
       render: (row) => (
-        <div className="min-w-0">
-          <p className="truncate text-xs font-medium text-ink">{row.activityType}</p>
-          <p className="font-mono text-[11px] text-faint">Deviation {row.deviation}</p>
+        <div className="min-w-0 max-w-xs">
+          <p className="truncate text-xs font-medium text-ink">
+            {formatAnomalyType(row.anomaly_type)}
+          </p>
+          <p className="truncate text-[11px] text-faint" title={row.description}>
+            {row.description}
+          </p>
         </div>
       ),
     },
     {
-      key: 'device',
-      label: 'Device',
+      key: 'detected_at',
+      label: 'Detected (UTC)',
       render: (row) => (
-        <div className="min-w-0">
-          <p className="truncate font-mono text-xs text-ink">{row.device.name}</p>
-          <p className="truncate text-[11px] text-faint">{row.device.os}</p>
-        </div>
+        <span className="whitespace-nowrap font-mono text-[11px] text-muted">
+          {formatUtcTimestamp(row.detected_at)}
+        </span>
       ),
     },
     {
-      key: 'ipAddress',
-      label: 'IP Address',
-      render: (row) => <span className="whitespace-nowrap font-mono text-xs text-ink">{row.ipAddress}</span>,
-    },
-    {
-      key: 'location',
-      label: 'Location',
-      render: (row) => <span className="text-xs text-muted">{row.location}</span>,
-    },
-    {
-      key: 'detectedAt',
-      label: 'Detected',
-      sortable: true,
-      sortKey: 'detectedAt',
-      render: (row) => (
-        <div className="whitespace-nowrap">
-          <p className="text-xs text-ink">{row.detectedRelative}</p>
-          <p className="font-mono text-[10px] text-faint">{row.detectedDisplay}</p>
-        </div>
-      ),
-    },
-    {
-      key: 'anomalyScore',
-      label: 'Anomaly Score',
-      sortable: true,
-      sortKey: 'anomalyScore',
-      render: (row) => <AnomalyScoreBar score={row.anomalyScore} className="w-24" />,
+      key: 'score',
+      label: 'Score',
+      render: (row) => <AnomalyScoreBar score={row.score} className="w-24" />,
     },
     {
       key: 'severity',
@@ -142,9 +130,9 @@ export default function AnomalyDetectionTable({
       render: (row) => <StatusBadge value={row.severity} dot />,
     },
     {
-      key: 'investigationStatus',
+      key: 'status',
       label: 'Status',
-      render: (row) => <StatusBadge value={row.investigationStatus} dot />,
+      render: (row) => <StatusBadge value={row.resolved_at ? 'RESOLVED' : 'OPEN'} dot />,
     },
     {
       key: 'actions',
@@ -153,48 +141,27 @@ export default function AnomalyDetectionTable({
       render: (row) => (
         <div className="flex items-center justify-end gap-0.5" data-no-row-click>
           <ActionIconButton
-            label={`View behaviour details for ${row.id}`}
+            label={`Inspect anomaly ${row.id.slice(0, 8)}`}
             onClick={() => onViewDetails(row)}
           >
             <Eye className="size-4" aria-hidden="true" />
           </ActionIconButton>
-          <ActionIconButton
-            label={
-              row.investigationStatus === 'Investigating'
-                ? `${row.id} is already under investigation`
-                : `Mark ${row.id} as investigating`
-            }
-            disabled={
-              row.investigationStatus === 'Investigating' ||
-              row.investigationStatus === 'Resolved'
-            }
-            tone="amber"
-            onClick={() => onInvestigate(row)}
+          <Link
+            to={`/behaviour/users/${row.user_id}`}
+            title="Open full user behaviour profile"
+            aria-label={`Open behaviour profile for ${row.user?.email ?? row.user_id}`}
+            onClick={(event) => event.stopPropagation()}
+            className="flex size-8 items-center justify-center rounded-lg text-muted transition-colors hover:bg-navy-800 hover:text-cyan-300"
           >
-            <Radar className="size-4" aria-hidden="true" />
-          </ActionIconButton>
+            <UserRound className="size-4" aria-hidden="true" />
+          </Link>
           <ActionIconButton
             label={
-              row.investigationStatus === 'Reviewed'
-                ? `${row.id} is already reviewed`
-                : `Mark ${row.id} as reviewed`
+              row.resolved_at
+                ? `Anomaly ${row.id.slice(0, 8)} is already resolved`
+                : `Resolve anomaly ${row.id.slice(0, 8)}`
             }
-            disabled={
-              row.investigationStatus === 'Reviewed' ||
-              row.investigationStatus === 'Resolved'
-            }
-            tone="violet"
-            onClick={() => onReview(row)}
-          >
-            <ClipboardCheck className="size-4" aria-hidden="true" />
-          </ActionIconButton>
-          <ActionIconButton
-            label={
-              row.investigationStatus === 'Resolved'
-                ? `${row.id} is already resolved`
-                : `Resolve anomaly ${row.id}`
-            }
-            disabled={row.investigationStatus === 'Resolved'}
+            disabled={Boolean(row.resolved_at)}
             tone="emerald"
             onClick={() => onResolve(row)}
           >
@@ -215,8 +182,8 @@ export default function AnomalyDetectionTable({
       </p>
       <p className="mt-1 text-xs leading-5 text-faint">
         {hasActiveFilters
-          ? 'No UEBA records match your current search, severity, scenario, or status filters.'
-          : 'All monitored principals are operating within simulated normal baselines.'}
+          ? 'No backend anomaly records match your current search, severity, rule, or status filters.'
+          : 'No rule-based behavioural anomalies are currently recorded in PostgreSQL.'}
       </p>
       {hasActiveFilters && (
         <button
@@ -235,24 +202,21 @@ export default function AnomalyDetectionTable({
     <Panel
       padded={false}
       title="Anomaly Detection Queue"
-      description="Click any anomaly row or View Details to inspect user baselines, login history, device history, and linked risk context."
+      description="Click any row to inspect rule-based evidence and user baseline context, or resolve verified anomalies."
       action={
-        <span className="rounded border border-line bg-navy-950 px-2 py-1 font-mono text-[10px] uppercase tracking-wider text-faint">
-          Simulated UEBA · Mock State
+        <span className="rounded border border-cyan-400/30 bg-cyan-400/10 px-2 py-1 font-mono text-[10px] uppercase tracking-wider text-cyan-300">
+          GET /api/analytics/anomalies
         </span>
       }
     >
       <DataTable
         columns={columns}
         rows={anomalies}
-        minWidthClass="min-w-[1280px]"
+        minWidthClass="min-w-[1040px]"
         loading={loading}
-        skeletonRows={pageSize > 8 ? 8 : pageSize}
+        skeletonRows={6}
         selectedRowId={selectedAnomalyId}
         onRowClick={onViewDetails}
-        sortBy={sortBy}
-        sortDirection={sortDirection}
-        onSort={onSortColumn}
         emptyState={emptyState}
       />
 
@@ -266,7 +230,7 @@ export default function AnomalyDetectionTable({
             <label className="hidden items-center gap-1.5 sm:inline-flex">
               <span>Rows:</span>
               <select
-                aria-label="Rows per page"
+                aria-label="Anomalies per page"
                 value={pageSize}
                 onChange={(event) => onPageSizeChange(Number(event.target.value))}
                 className="cursor-pointer rounded border border-line bg-navy-950 px-1.5 py-0.5 font-mono text-xs text-ink focus:border-cyan-400 focus:outline-none"
@@ -280,7 +244,7 @@ export default function AnomalyDetectionTable({
             </label>
           </div>
 
-          <nav aria-label="Anomaly table pagination" className="flex items-center gap-1">
+          <nav aria-label="Anomaly pagination" className="flex items-center gap-1">
             <button
               type="button"
               disabled={page <= 1}
@@ -290,30 +254,12 @@ export default function AnomalyDetectionTable({
               <ChevronLeft className="size-3.5" aria-hidden="true" />
               Prev
             </button>
-
-            {Array.from({ length: totalPages }, (_, index) => index + 1).map((pageNumber) => {
-              const current = pageNumber === page
-              return (
-                <button
-                  key={pageNumber}
-                  type="button"
-                  aria-current={current ? 'page' : undefined}
-                  onClick={() => onPageChange(pageNumber)}
-                  className={cx(
-                    'flex size-8 cursor-pointer items-center justify-center rounded-lg border font-mono text-xs font-medium transition-colors',
-                    current
-                      ? 'border-cyan-400/50 bg-navy-700 text-ink'
-                      : 'border-line bg-navy-950 text-muted hover:border-line-strong hover:text-ink',
-                  )}
-                >
-                  {pageNumber}
-                </button>
-              )
-            })}
-
+            <span className="px-2 font-mono text-xs text-muted">
+              Page {page} / {Math.max(1, totalPages)}
+            </span>
             <button
               type="button"
-              disabled={page >= totalPages}
+              disabled={page >= Math.max(1, totalPages)}
               onClick={() => onPageChange(page + 1)}
               className="inline-flex cursor-pointer items-center gap-1 rounded-lg border border-line bg-navy-950 px-2.5 py-1.5 text-xs font-medium text-muted hover:border-line-strong hover:text-ink disabled:cursor-not-allowed disabled:opacity-40"
             >

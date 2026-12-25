@@ -1,13 +1,13 @@
 import StatCard from '../ui/StatCard'
 
 export default function BehaviourSummaryCards({
-  anomalies,
-  monitoredUsersCount,
+  trends,
   loading,
   activeSeverity,
   onSelectSeverity,
+  onShowActiveOnly,
 }) {
-  if (loading && anomalies.length === 0) {
+  if (loading && !trends) {
     return (
       <section aria-label="Behaviour analytics overview" className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
         {Array.from({ length: 4 }).map((_, index) => (
@@ -24,59 +24,53 @@ export default function BehaviourSummaryCards({
     )
   }
 
-  const activeUsersWithAnomalies = new Set(
-    anomalies
-      .filter((item) => item.investigationStatus !== 'Resolved')
-      .map((item) => item.user.username),
-  ).size
-
-  const totalUsers = Math.max(monitoredUsersCount || 0, activeUsersWithAnomalies)
-  const normalUsers = Math.max(0, totalUsers - activeUsersWithAnomalies)
-  const normalPct = totalUsers > 0 ? ((normalUsers / totalUsers) * 100).toFixed(1) : '0.0'
-
-  const totalAnomalies = anomalies.length
-  const unresolvedCount = anomalies.filter((item) => item.investigationStatus !== 'Resolved').length
-  const criticalCount = anomalies.filter((item) => item.severity === 'Critical').length
-  const unresolvedCriticalCount = anomalies.filter(
-    (item) => item.severity === 'Critical' && item.investigationStatus !== 'Resolved',
-  ).length
+  const monitoredUsers = trends?.monitored_users_count ?? 0
+  const totalAnomalies = trends?.total_anomalies ?? 0
+  const activeAnomalies = trends?.active_anomalies ?? 0
+  const resolvedAnomalies = Math.max(0, totalAnomalies - activeAnomalies)
+  const criticalOrHigh = trends?.critical_or_high_anomalies ?? 0
+  const windowLabel = trends?.window ?? '7d'
 
   const cards = [
     {
       id: 'monitored',
-      severityValue: null,
       label: 'Monitored Users',
-      value: totalUsers.toLocaleString('en-US'),
-      detail: 'Simulated user & service baselines tracked',
+      value: monitoredUsers.toLocaleString('en-US'),
+      detail: `Users with activity or login telemetry (${windowLabel})`,
       icon: 'users',
       tone: 'cyan',
+      active: false,
+      onClick: undefined,
     },
     {
-      id: 'normal',
-      severityValue: null,
-      label: 'Normal Behaviour',
-      value: normalUsers.toLocaleString('en-US'),
-      detail: `${normalPct}% within learned mock baseline`,
-      icon: 'trusted',
-      tone: 'emerald',
-    },
-    {
-      id: 'anomalies',
-      severityValue: 'all',
+      id: 'total-anomalies',
       label: 'Detected Anomalies',
       value: totalAnomalies.toLocaleString('en-US'),
-      detail: `${unresolvedCount} active · ${totalAnomalies - unresolvedCount} resolved`,
+      detail: `${resolvedAnomalies.toLocaleString('en-US')} resolved · rule_based_uba_v1`,
       icon: 'warning',
       tone: 'amber',
+      active: activeSeverity === 'all',
+      onClick: () => onSelectSeverity('all'),
     },
     {
-      id: 'critical',
-      severityValue: 'Critical',
-      label: 'Critical Behaviour Alerts',
-      value: criticalCount.toLocaleString('en-US'),
-      detail: `${unresolvedCriticalCount} open or investigating`,
+      id: 'active-anomalies',
+      label: 'Active Anomalies',
+      value: activeAnomalies.toLocaleString('en-US'),
+      detail: 'Unresolved behavioural alerts awaiting triage',
+      icon: 'trusted',
+      tone: activeAnomalies > 0 ? 'amber' : 'emerald',
+      active: false,
+      onClick: onShowActiveOnly,
+    },
+    {
+      id: 'high-critical',
+      label: 'High & Critical Alerts',
+      value: criticalOrHigh.toLocaleString('en-US'),
+      detail: 'Severity HIGH or CRITICAL detections',
       icon: 'risk',
       tone: 'rose',
+      active: activeSeverity === 'CRITICAL' || activeSeverity === 'HIGH',
+      onClick: () => onSelectSeverity(activeSeverity === 'CRITICAL' ? 'all' : 'CRITICAL'),
     },
   ]
 
@@ -86,17 +80,8 @@ export default function BehaviourSummaryCards({
         <StatCard
           key={card.id}
           metric={card}
-          active={card.severityValue !== null && activeSeverity === card.severityValue}
-          onClick={
-            card.severityValue !== null
-              ? () =>
-                  onSelectSeverity(
-                    activeSeverity === card.severityValue && card.severityValue !== 'all'
-                      ? 'all'
-                      : card.severityValue,
-                  )
-              : undefined
-          }
+          active={card.active}
+          onClick={card.onClick}
         />
       ))}
     </section>

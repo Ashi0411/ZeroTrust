@@ -151,5 +151,13 @@ export function matchNavigation(pathname) {
       description: 'Inspect identity standing, account status, and assigned IAM roles.',
     }
   }
+  if (pathname.startsWith('/behaviour/users/')) {
+    return {
+      label: 'User Behaviour Profile',
+      to: '/behaviour',
+      title: 'User Behaviour Profile',
+      description: 'Computed behavioural baseline, login history, activities, and detected anomalies.',
+    }
+  }
   return null
 }

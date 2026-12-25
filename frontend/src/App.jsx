@@ -26,6 +26,7 @@ import ResetPasswordPage from './pages/ResetPasswordPage'
 import RiskAssessmentPage from './pages/RiskAssessmentPage'
 import SecurityMonitoringPage from './pages/SecurityMonitoringPage'
 import SettingsPage from './pages/SettingsPage'
+import UserBehaviourDetailsPage from './pages/UserBehaviourDetailsPage'
 import UserDetailsPage from './pages/UserDetailsPage'
 import UserManagementPage from './pages/UserManagementPage'
 
@@ -67,6 +68,7 @@ export default function App() {
                 <Route element={<ProtectedRoute allowedRoles={SOC_ROLES} />}>
                   <Route path="risk" element={<RiskAssessmentPage />} />
                   <Route path="behaviour" element={<BehaviourAnalyticsPage />} />
+                  <Route path="behaviour/users/:userId" element={<UserBehaviourDetailsPage />} />
                   <Route path="monitoring" element={<SecurityMonitoringPage />} />
                   <Route path="logs" element={<AccessLogsPage />} />
                   <Route

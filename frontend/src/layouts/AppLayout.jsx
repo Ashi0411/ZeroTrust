@@ -2,7 +2,7 @@ import { useEffect, useState } from 'react'
 import { Outlet, useLocation } from 'react-router-dom'
 import Sidebar from '../components/sidebar/Sidebar'
 import Topbar from '../components/topbar/Topbar'
-import { matchNavigation } from '../data/navigation'
+import { matchNavigation } from '../config/navigation'
 
 function readCollapsed() {
   try {

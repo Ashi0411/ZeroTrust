@@ -29,6 +29,20 @@ const deviceIcons = {
 
 const pageSizeOptions = [8, 12, 20]
 
+function formatUtc(iso) {
+  if (!iso) return '—'
+  const d = new Date(iso)
+  if (Number.isNaN(d.getTime())) return iso
+  return d.toLocaleString('en-GB', {
+    day: '2-digit',
+    month: 'short',
+    year: 'numeric',
+    hour: '2-digit',
+    minute: '2-digit',
+    timeZone: 'UTC',
+  })
+}
+
 function ActionIconButton({ label, onClick, disabled, tone = 'default', children }) {
   const tones = {
     default: 'text-muted hover:bg-navy-800 hover:text-ink',
@@ -71,23 +85,26 @@ export default function DeviceInventoryTable({
   sortDirection,
   onSortColumn,
   loading,
+  canManage,
   selectedDeviceId,
   hasActiveFilters,
   onResetFilters,
   onViewDetails,
   onApprove,
+  onUntrust,
   onRevoke,
-  onBlock,
 }) {
   const startIndex = totalFiltered === 0 ? 0 : (page - 1) * pageSize + 1
   const endIndex = Math.min(page * pageSize, totalFiltered)
 
   const columns = [
     {
-      key: 'device',
+      key: 'name',
       label: 'Device',
+      sortable: true,
+      sortKey: 'name',
       render: (row) => {
-        const DeviceIcon = deviceIcons[row.type] ?? MonitorSmartphone
+        const DeviceIcon = deviceIcons[row.device_type] ?? MonitorSmartphone
         return (
           <div className="flex items-center gap-3">
             <span className="flex size-8 shrink-0 items-center justify-center rounded-lg border border-line bg-navy-850 text-cyan-300">
@@ -95,69 +112,69 @@ export default function DeviceInventoryTable({
             </span>
             <div className="min-w-0">
               <p className="truncate font-mono text-xs font-medium text-ink">{row.name}</p>
-              <p className="truncate text-[11px] text-faint">{row.type}</p>
+              <p className="truncate font-mono text-[10px] text-faint">
+                {row.device_type} · {row.client_device_uuid?.slice(0, 8)}…
+              </p>
             </div>
           </div>
         )
       },
     },
     {
-      key: 'assignedUser',
-      label: 'Assigned User',
+      key: 'owner',
+      label: 'Owner',
       render: (row) => (
         <div className="min-w-0">
-          <p className="truncate font-mono text-xs text-ink">{row.assignedUser.username}</p>
-          <p className="truncate text-[11px] text-faint">{row.assignedUser.department}</p>
+          <p className="truncate font-mono text-xs text-ink">
+            {row.owner?.email || row.user_id?.slice(0, 8)}
+          </p>
+          <p className="truncate text-[11px] text-faint">
+            {row.owner?.department || row.owner?.full_name || 'Enterprise user'}
+          </p>
         </div>
       ),
     },
     {
-      key: 'os',
-      label: 'Operating System',
+      key: 'os_family',
+      label: 'OS & Browser',
       render: (row) => (
         <div className="min-w-0">
-          <p className="truncate text-xs text-ink">{row.os}</p>
-          <p className="truncate text-[11px] text-faint">{row.osFamily}</p>
+          <p className="truncate text-xs text-ink">{row.os_version || row.os_family}</p>
+          <p className="truncate text-[11px] text-faint">{row.browser || 'Unknown browser'}</p>
         </div>
       ),
     },
     {
-      key: 'browser',
-      label: 'Browser',
-      render: (row) => <span className="text-xs text-muted">{row.browser}</span>,
-    },
-    {
-      key: 'ipAddress',
-      label: 'IP Address',
+      key: 'ip_address',
+      label: 'IP & Zone',
       render: (row) => (
         <div className="min-w-0">
-          <p className="font-mono text-xs text-ink">{row.ipAddress}</p>
-          <p className="truncate text-[11px] text-faint">{row.networkZone}</p>
+          <p className="font-mono text-xs text-ink">{row.ip_address || '—'}</p>
+          <p className="truncate text-[11px] text-faint">{row.network_zone || 'Observed HTTP'}</p>
         </div>
       ),
     },
     {
-      key: 'trustScore',
+      key: 'trust_score',
       label: 'Trust Score',
       sortable: true,
-      sortKey: 'trustScore',
-      render: (row) => <TrustScoreBar score={row.trustScore} className="w-28" />,
+      sortKey: 'trust_score',
+      render: (row) => <TrustScoreBar score={row.trust_score} className="w-28" />,
     },
     {
-      key: 'trustStatus',
+      key: 'trust_status',
       label: 'Trust Status',
-      render: (row) => <StatusBadge value={row.trustStatus} dot />,
+      render: (row) => <StatusBadge value={row.trust_status} dot />,
     },
     {
-      key: 'lastActiveAt',
-      label: 'Last Active',
+      key: 'last_seen_at',
+      label: 'Last Seen (UTC)',
       sortable: true,
-      sortKey: 'lastActiveAt',
+      sortKey: 'last_seen_at',
       render: (row) => (
-        <div className="whitespace-nowrap">
-          <p className="text-xs text-ink">{row.lastActiveRelative}</p>
-          <p className="font-mono text-[10px] text-faint">{row.lastActiveDisplay}</p>
-        </div>
+        <span className="whitespace-nowrap font-mono text-[11px] text-muted">
+          {formatUtc(row.last_seen_at)}
+        </span>
       ),
     },
     {
@@ -172,42 +189,46 @@ export default function DeviceInventoryTable({
           >
             <Eye className="size-4" aria-hidden="true" />
           </ActionIconButton>
-          <ActionIconButton
-            label={
-              row.trustStatus === 'Trusted'
-                ? `${row.name} is already trusted`
-                : `Approve device ${row.name}`
-            }
-            disabled={row.trustStatus === 'Trusted'}
-            tone="emerald"
-            onClick={() => onApprove(row)}
-          >
-            <ShieldCheck className="size-4" aria-hidden="true" />
-          </ActionIconButton>
-          <ActionIconButton
-            label={
-              row.trustStatus !== 'Trusted'
-                ? `Only trusted devices can be revoked`
-                : `Revoke trust for ${row.name}`
-            }
-            disabled={row.trustStatus !== 'Trusted'}
-            tone="amber"
-            onClick={() => onRevoke(row)}
-          >
-            <ShieldOff className="size-4" aria-hidden="true" />
-          </ActionIconButton>
-          <ActionIconButton
-            label={
-              row.trustStatus === 'Blocked'
-                ? `${row.name} is already blocked`
-                : `Block device ${row.name}`
-            }
-            disabled={row.trustStatus === 'Blocked'}
-            tone="rose"
-            onClick={() => onBlock(row)}
-          >
-            <Ban className="size-4" aria-hidden="true" />
-          </ActionIconButton>
+          {canManage && (
+            <>
+              <ActionIconButton
+                label={
+                  row.trust_status === 'TRUSTED'
+                    ? `${row.name} is already trusted`
+                    : `Approve device ${row.name}`
+                }
+                disabled={row.trust_status === 'TRUSTED'}
+                tone="emerald"
+                onClick={() => onApprove(row)}
+              >
+                <ShieldCheck className="size-4" aria-hidden="true" />
+              </ActionIconButton>
+              <ActionIconButton
+                label={
+                  row.trust_status === 'UNTRUSTED'
+                    ? `${row.name} is already untrusted`
+                    : `Mark ${row.name} untrusted`
+                }
+                disabled={row.trust_status === 'UNTRUSTED'}
+                tone="amber"
+                onClick={() => onUntrust(row)}
+              >
+                <ShieldOff className="size-4" aria-hidden="true" />
+              </ActionIconButton>
+              <ActionIconButton
+                label={
+                  row.trust_status === 'REVOKED'
+                    ? `${row.name} is already revoked`
+                    : `Revoke device ${row.name}`
+                }
+                disabled={row.trust_status === 'REVOKED'}
+                tone="rose"
+                onClick={() => onRevoke(row)}
+              >
+                <Ban className="size-4" aria-hidden="true" />
+              </ActionIconButton>
+            </>
+          )}
         </div>
       ),
     },
@@ -219,12 +240,12 @@ export default function DeviceInventoryTable({
         <MonitorSmartphone className="size-5" aria-hidden="true" />
       </span>
       <p className="mt-3 text-sm font-medium text-ink">
-        {hasActiveFilters ? 'No matching devices found' : 'No registered devices'}
+        {hasActiveFilters ? 'No matching devices found' : 'No registered devices yet'}
       </p>
       <p className="mt-1 text-xs leading-5 text-faint">
         {hasActiveFilters
-          ? 'No endpoints match the active search query or trust filters. Adjust your criteria to view inventory records.'
-          : 'No endpoints are currently enrolled in the device trust inventory.'}
+          ? 'No endpoints match the active search query or trust filters.'
+          : 'Register your current browser device to enroll it in the Zero Trust inventory.'}
       </p>
       {hasActiveFilters && (
         <button
@@ -243,17 +264,17 @@ export default function DeviceInventoryTable({
     <Panel
       padded={false}
       title="Device Inventory"
-      description="Click any endpoint row or View Details to inspect simulated posture and recent activity."
+      description="Authoritative backend trust records (`/api/devices`). Select any row to view posture and verification history."
       action={
-        <span className="rounded border border-line bg-navy-950 px-2 py-1 font-mono text-[10px] uppercase tracking-wider text-faint">
-          Simulated Posture · Mock State
+        <span className="rounded border border-cyan-400/30 bg-cyan-400/10 px-2 py-1 font-mono text-[10px] uppercase tracking-wider text-cyan-300">
+          Backend Authoritative
         </span>
       }
     >
       <DataTable
         columns={columns}
         rows={devices}
-        minWidthClass="min-w-[1120px]"
+        minWidthClass="min-w-[1060px]"
         loading={loading}
         skeletonRows={pageSize > 8 ? 8 : pageSize}
         selectedRowId={selectedDeviceId}
@@ -299,25 +320,27 @@ export default function DeviceInventoryTable({
               Prev
             </button>
 
-            {Array.from({ length: totalPages }, (_, index) => index + 1).map((pageNumber) => {
-              const current = pageNumber === page
-              return (
-                <button
-                  key={pageNumber}
-                  type="button"
-                  aria-current={current ? 'page' : undefined}
-                  onClick={() => onPageChange(pageNumber)}
-                  className={cx(
-                    'flex size-8 cursor-pointer items-center justify-center rounded-lg border font-mono text-xs font-medium transition-colors',
-                    current
-                      ? 'border-cyan-400/50 bg-navy-700 text-ink'
-                      : 'border-line bg-navy-950 text-muted hover:border-line-strong hover:text-ink',
-                  )}
-                >
-                  {pageNumber}
-                </button>
-              )
-            })}
+            {Array.from({ length: Math.max(1, totalPages) }, (_, index) => index + 1).map(
+              (pageNumber) => {
+                const current = pageNumber === page
+                return (
+                  <button
+                    key={pageNumber}
+                    type="button"
+                    aria-current={current ? 'page' : undefined}
+                    onClick={() => onPageChange(pageNumber)}
+                    className={cx(
+                      'flex size-8 cursor-pointer items-center justify-center rounded-lg border font-mono text-xs font-medium transition-colors',
+                      current
+                        ? 'border-cyan-400/50 bg-navy-700 text-ink'
+                        : 'border-line bg-navy-950 text-muted hover:border-line-strong hover:text-ink',
+                    )}
+                  >
+                    {pageNumber}
+                  </button>
+                )
+              },
+            )}
 
             <button
               type="button"

@@ -1,10 +1,13 @@
 import { ArrowUpDown, Calendar, Filter, RotateCcw, Search, X } from 'lucide-react'
-import { ACCESS_DECISIONS, RISK_LEVELS } from '../../data/riskAssessments'
+import { ACCESS_DECISIONS, RISK_LEVELS } from '../../config/riskConfig'
 import SegmentedControl from '../ui/SegmentedControl'
 
 const riskLevelOptions = [
   { id: 'all', label: 'All' },
-  ...RISK_LEVELS.map((level) => ({ id: level, label: level })),
+  ...RISK_LEVELS.map((level) => ({
+    id: level,
+    label: level.charAt(0) + level.slice(1).toLowerCase(),
+  })),
 ]
 
 const decisionLabels = {
@@ -22,10 +25,10 @@ const datePresetOptions = [
 ]
 
 const sortOptions = [
-  { value: 'timestamp:desc', label: 'Timestamp: Newest' },
-  { value: 'timestamp:asc', label: 'Timestamp: Oldest' },
-  { value: 'riskScore:desc', label: 'Risk score: Highest' },
-  { value: 'riskScore:asc', label: 'Risk score: Lowest' },
+  { value: 'created_at:desc', label: 'Timestamp: Newest' },
+  { value: 'created_at:asc', label: 'Timestamp: Oldest' },
+  { value: 'score:desc', label: 'Risk score: Highest' },
+  { value: 'score:asc', label: 'Risk score: Lowest' },
 ]
 
 export default function RiskFiltersBar({
@@ -63,8 +66,8 @@ export default function RiskFiltersBar({
             type="search"
             value={search}
             onChange={(event) => onSearchChange(event.target.value)}
-            placeholder="Search by user, device, resource, or assessment ID…"
-            aria-label="Search assessments by user, device, resource, or ID"
+            placeholder="Search by user email, name, or device…"
+            aria-label="Search risk assessments"
             className="w-full rounded-lg border border-line bg-navy-950 py-2 pl-9 pr-9 text-sm text-ink placeholder:text-faint focus:border-cyan-400 focus:outline-none"
           />
           {search && (
@@ -177,7 +180,7 @@ export default function RiskFiltersBar({
       <div className="flex flex-wrap items-center justify-between gap-2 border-t border-line/70 pt-2.5 text-xs">
         <p className="text-faint">
           Showing <span className="font-mono text-ink">{totalMatched}</span> of{' '}
-          <span className="font-mono text-ink">{totalAssessments}</span> mock assessments
+          <span className="font-mono text-ink">{totalAssessments}</span> risk assessments
           {levelFilter !== 'all' && (
             <>
               {' '}· Level: <span className="text-muted">{levelFilter}</span>
@@ -186,14 +189,6 @@ export default function RiskFiltersBar({
           {decisionFilter !== 'all' && (
             <>
               {' '}· Decision: <span className="text-muted">{decisionLabels[decisionFilter]}</span>
-            </>
-          )}
-          {datePreset !== 'all' && (
-            <>
-              {' '}· Window:{' '}
-              <span className="text-muted">
-                {datePresetOptions.find((option) => option.value === datePreset)?.label}
-              </span>
             </>
           )}
         </p>

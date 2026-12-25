@@ -1,17 +1,25 @@
 import { ArrowUpDown, Filter, RotateCcw, Search, X } from 'lucide-react'
-import { DEVICE_OS_FAMILIES, DEVICE_STATUSES } from '../../data/devices'
+import {
+  DEVICE_OS_FAMILIES,
+  DEVICE_STATUS_LABELS,
+  DEVICE_TRUST_STATUSES,
+} from '../../config/deviceConfig'
 import SegmentedControl from '../ui/SegmentedControl'
 
 const statusOptions = [
   { id: 'all', label: 'All' },
-  ...DEVICE_STATUSES.map((status) => ({ id: status, label: status })),
+  ...DEVICE_TRUST_STATUSES.map((status) => ({
+    id: status,
+    label: DEVICE_STATUS_LABELS[status] ?? status,
+  })),
 ]
 
 const sortOptions = [
-  { value: 'lastActiveAt:desc', label: 'Last active: Newest' },
-  { value: 'lastActiveAt:asc', label: 'Last active: Oldest' },
-  { value: 'trustScore:desc', label: 'Trust score: Highest' },
-  { value: 'trustScore:asc', label: 'Trust score: Lowest' },
+  { value: 'last_seen_at:desc', label: 'Last seen: Newest' },
+  { value: 'last_seen_at:asc', label: 'Last seen: Oldest' },
+  { value: 'trust_score:desc', label: 'Trust score: Highest' },
+  { value: 'trust_score:asc', label: 'Trust score: Lowest' },
+  { value: 'name:asc', label: 'Name: A → Z' },
 ]
 
 export default function DeviceFiltersBar({
@@ -43,8 +51,8 @@ export default function DeviceFiltersBar({
             type="search"
             value={search}
             onChange={(event) => onSearchChange(event.target.value)}
-            placeholder="Search by device name, ID, or assigned user…"
-            aria-label="Search devices by name or assigned user"
+            placeholder="Search by device name, UUID, IP, or owner…"
+            aria-label="Search devices"
             className="w-full rounded-lg border border-line bg-navy-950 py-2 pl-9 pr-9 text-sm text-ink placeholder:text-faint focus:border-cyan-400 focus:outline-none"
           />
           {search && (

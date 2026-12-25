@@ -1,187 +1,113 @@
 /**
- * Device Trust service abstraction.
+ * Live Device Trust Management API service (`/api/devices`).
  *
- * When VITE_USE_API=true, requests are routed through apiClient to FastAPI
- * endpoints under /v1/devices. When VITE_USE_API is disabled (default),
- * operations run against an in-memory clone of the simulated mock dataset
- * so management actions update frontend state without backend enforcement.
+ * Connected directly to Prompt 04 FastAPI endpoints via centralized Axios (`./api`).
+ * Never computes or overrides trust statuses or trust scores on the client;
+ * backend responses are always authoritative.
  */
 
-import { env } from '../config/env'
-import { devicesMock, devicesSnapshotMeta } from '../data/devices'
-import { apiRequest } from './apiClient'
+import api from './api'
 
-const DEVICES_PATH = '/v1/devices'
-
-let mockDevicesStore = cloneData(devicesMock)
-
-function cloneData(value) {
-  return structuredClone(value)
-}
-
-function formatUtcNow() {
-  const now = new Date()
-  const day = String(now.getUTCDate()).padStart(2, '0')
-  const months = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec']
-  const month = months[now.getUTCMonth()]
-  const year = now.getUTCFullYear()
-  const hours = String(now.getUTCHours()).padStart(2, '0')
-  const minutes = String(now.getUTCMinutes()).padStart(2, '0')
-  return `${day} ${month} ${year}, ${hours}:${minutes} UTC`
-}
-
-function wait(ms) {
-  return new Promise((resolve) => {
-    setTimeout(resolve, ms)
-  })
-}
-
-function findMockDeviceIndex(deviceId) {
-  const index = mockDevicesStore.findIndex((item) => item.id === deviceId)
-  if (index === -1) {
-    throw new Error(`Device "${deviceId}" was not found in the local inventory.`)
+export async function listDevices({
+  search = '',
+  trustStatus = '',
+  osFamily = '',
+  userId = '',
+  sortBy = 'last_seen_at',
+  sortOrder = 'desc',
+  page = 1,
+  pageSize = 8,
+} = {}) {
+  const params = {
+    sort_by: sortBy,
+    sort_order: sortOrder,
+    page,
+    page_size: pageSize,
   }
-  return index
+  if (search.trim()) params.search = search.trim()
+  if (trustStatus && trustStatus !== 'all') params.trust_status = trustStatus
+  if (osFamily && osFamily !== 'all') params.os_family = osFamily
+  if (userId) params.user_id = userId
+
+  const response = await api.get('/devices', { params })
+  return response.data
 }
 
-function appendOperatorActivity(device, { action, outcome, detail }) {
-  const entry = {
-    id: `ACT-${Date.now().toString().slice(-5)}`,
-    timestamp: formatUtcNow(),
-    action,
-    resource: 'device-trust/console',
-    outcome,
-    detail,
-  }
-  return [entry, ...(device.recentActivity ?? [])].slice(0, 8)
-}
-
-export async function listDevices({ delayMs = 180 } = {}) {
-  if (env.useApi) {
-    return apiRequest(DEVICES_PATH)
-  }
-
-  if (delayMs > 0) {
-    await wait(delayMs)
-  }
+export async function getDeviceSummaryCounts() {
+  const [allRes, trustedRes, pendingRes, untrustedRes, revokedRes] = await Promise.all([
+    api.get('/devices', { params: { page: 1, page_size: 1 } }),
+    api.get('/devices', { params: { trust_status: 'TRUSTED', page: 1, page_size: 1 } }),
+    api.get('/devices', { params: { trust_status: 'PENDING', page: 1, page_size: 1 } }),
+    api.get('/devices', { params: { trust_status: 'UNTRUSTED', page: 1, page_size: 1 } }),
+    api.get('/devices', { params: { trust_status: 'REVOKED', page: 1, page_size: 1 } }),
+  ])
 
   return {
-    devices: cloneData(mockDevicesStore),
-    generatedAt: devicesSnapshotMeta.generatedAt,
-    postureDisclaimer: devicesSnapshotMeta.postureDisclaimer,
-    source: 'mock',
+    total: allRes.data.total ?? 0,
+    trusted: trustedRes.data.total ?? 0,
+    pending: pendingRes.data.total ?? 0,
+    untrusted: untrustedRes.data.total ?? 0,
+    revoked: revokedRes.data.total ?? 0,
   }
 }
 
 export async function getDeviceById(deviceId) {
-  if (env.useApi) {
-    return apiRequest(`${DEVICES_PATH}/${encodeURIComponent(deviceId)}`)
-  }
+  const response = await api.get(`/devices/${encodeURIComponent(deviceId)}`)
+  return response.data
+}
 
-  const index = findMockDeviceIndex(deviceId)
-  return cloneData(mockDevicesStore[index])
+export async function registerDevice({
+  clientDeviceUuid,
+  name,
+  deviceType = 'Browser',
+  osFamily = 'Unknown',
+  osVersion = null,
+  browser = null,
+  networkZone = null,
+}) {
+  // Never submit trust_status or trust_score; backend enforces PENDING on registration.
+  const payload = {
+    name: name.trim(),
+    device_type: deviceType,
+    os_family: osFamily,
+  }
+  if (clientDeviceUuid) payload.client_device_uuid = clientDeviceUuid
+  if (osVersion?.trim()) payload.os_version = osVersion.trim()
+  if (browser?.trim()) payload.browser = browser.trim()
+  if (networkZone?.trim()) payload.network_zone = networkZone.trim()
+
+  const response = await api.post('/devices/register', payload)
+  return response.data
 }
 
 export async function approveDevice(deviceId, reason = '') {
-  if (env.useApi) {
-    return apiRequest(`${DEVICES_PATH}/${encodeURIComponent(deviceId)}/approve`, {
-      method: 'POST',
-      body: JSON.stringify({ reason }),
-    })
-  }
-
-  await wait(140)
-  const index = findMockDeviceIndex(deviceId)
-  const current = mockDevicesStore[index]
-  const nextScore = current.trustScore < 85 ? Math.min(92, Math.max(85, current.trustScore + 24)) : current.trustScore
-
-  const updated = {
-    ...current,
-    trustStatus: 'Trusted',
-    trustScore: nextScore,
-    simulatedPosture: {
-      ...current.simulatedPosture,
-      evaluatedAt: formatUtcNow(),
-      summary: 'Approved by SOC operator in mock frontend state. Simulated baseline marked trusted.',
-    },
-    recentActivity: appendOperatorActivity(current, {
-      action: 'Device approved by operator',
-      outcome: 'ALLOW',
-      detail: reason.trim() || 'Endpoint promoted to Trusted status in local preview state.',
-    }),
-  }
-
-  mockDevicesStore[index] = updated
-  return cloneData(updated)
+  const response = await api.post(`/devices/${encodeURIComponent(deviceId)}/approve`, {
+    reason: reason.trim() || null,
+  })
+  return response.data
 }
 
-export async function blockDevice(deviceId, reason = '') {
-  if (env.useApi) {
-    return apiRequest(`${DEVICES_PATH}/${encodeURIComponent(deviceId)}/block`, {
-      method: 'POST',
-      body: JSON.stringify({ reason }),
-    })
-  }
-
-  await wait(140)
-  const index = findMockDeviceIndex(deviceId)
-  const current = mockDevicesStore[index]
-  const nextScore = Math.min(current.trustScore, 14)
-
-  const updated = {
-    ...current,
-    trustStatus: 'Blocked',
-    trustScore: nextScore,
-    simulatedPosture: {
-      ...current.simulatedPosture,
-      evaluatedAt: formatUtcNow(),
-      summary: 'Blocked by SOC operator in mock frontend state. Simulated access decisions would deny.',
-    },
-    recentActivity: appendOperatorActivity(current, {
-      action: 'Device blocked by operator',
-      outcome: 'DENY',
-      detail: reason.trim() || 'Endpoint quarantined and blocked in local preview state.',
-    }),
-  }
-
-  mockDevicesStore[index] = updated
-  return cloneData(updated)
+export async function untrustDevice(deviceId, reason = '') {
+  const response = await api.post(`/devices/${encodeURIComponent(deviceId)}/untrust`, {
+    reason: reason.trim() || null,
+  })
+  return response.data
 }
 
-export async function revokeDeviceTrust(deviceId, reason = '') {
-  if (env.useApi) {
-    return apiRequest(`${DEVICES_PATH}/${encodeURIComponent(deviceId)}/revoke`, {
-      method: 'POST',
-      body: JSON.stringify({ reason }),
-    })
-  }
-
-  await wait(140)
-  const index = findMockDeviceIndex(deviceId)
-  const current = mockDevicesStore[index]
-  const nextScore = Math.max(38, Math.min(current.trustScore - 35, 52))
-
-  const updated = {
-    ...current,
-    trustStatus: 'Unverified',
-    trustScore: nextScore,
-    simulatedPosture: {
-      ...current.simulatedPosture,
-      evaluatedAt: formatUtcNow(),
-      summary: 'Trust revoked by SOC operator in mock frontend state. Re-verification required.',
-    },
-    recentActivity: appendOperatorActivity(current, {
-      action: 'Device trust revoked',
-      outcome: 'STEP_UP',
-      detail: reason.trim() || 'Trust status downgraded to Unverified pending re-approval.',
-    }),
-  }
-
-  mockDevicesStore[index] = updated
-  return cloneData(updated)
+export async function revokeDevice(deviceId, reason = '') {
+  const response = await api.post(`/devices/${encodeURIComponent(deviceId)}/revoke`, {
+    reason: reason.trim() || null,
+  })
+  return response.data
 }
 
-export function resetMockDevices() {
-  mockDevicesStore = cloneData(devicesMock)
-  return cloneData(mockDevicesStore)
+export async function sendDeviceHeartbeat(deviceId, metadata = {}) {
+  const payload = {}
+  if (metadata.osFamily) payload.os_family = metadata.osFamily
+  if (metadata.osVersion) payload.os_version = metadata.osVersion
+  if (metadata.browser) payload.browser = metadata.browser
+  if (metadata.networkZone) payload.network_zone = metadata.networkZone
+
+  const response = await api.post(`/devices/${encodeURIComponent(deviceId)}/heartbeat`, payload)
+  return response.data
 }

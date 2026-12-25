@@ -1,7 +1,7 @@
 import { PanelLeftClose, PanelLeftOpen } from 'lucide-react'
 import { NavLink } from 'react-router-dom'
 import brandMark from '../../assets/brand-mark.svg'
-import { navigation } from '../../data/navigation'
+import { navigation } from '../../config/navigation'
 import { useAuth } from '../../hooks/useAuth'
 import { cx } from '../../utils/cx'
 

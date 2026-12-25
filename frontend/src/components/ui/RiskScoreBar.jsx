@@ -5,20 +5,27 @@ function getRiskBand(score) {
     return {
       bar: 'bg-emerald-400',
       text: 'text-emerald-300',
-      label: 'Low Risk (0–29)',
+      label: 'Low (0–29)',
     }
   }
   if (score <= 69) {
     return {
       bar: 'bg-amber-400',
       text: 'text-amber-300',
-      label: 'Medium Risk (30–69)',
+      label: 'Medium (30–69)',
+    }
+  }
+  if (score <= 89) {
+    return {
+      bar: 'bg-rose-400',
+      text: 'text-rose-300',
+      label: 'High (70–89)',
     }
   }
   return {
-    bar: 'bg-rose-400',
-    text: 'text-rose-300',
-    label: 'High Risk (70–100)',
+    bar: 'bg-rose-500',
+    text: 'text-rose-200',
+    label: 'Critical (90–100)',
   }
 }
 

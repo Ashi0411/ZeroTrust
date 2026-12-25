@@ -1,34 +1,59 @@
-import { AlertTriangle, RefreshCw } from 'lucide-react'
-import { useCallback, useEffect, useMemo, useState } from 'react'
+import { Play, RefreshCw } from 'lucide-react'
+import { useCallback, useEffect, useState } from 'react'
+import { useSearchParams } from 'react-router-dom'
+import RiskAlertsPanel from '../components/risk/RiskAlertsPanel'
 import RiskAnalyticsSection from '../components/risk/RiskAnalyticsSection'
 import RiskAssessmentTable from '../components/risk/RiskAssessmentTable'
 import RiskDetailsDrawer from '../components/risk/RiskDetailsDrawer'
 import RiskFiltersBar from '../components/risk/RiskFiltersBar'
 import RiskSummaryCards from '../components/risk/RiskSummaryCards'
-import Panel from '../components/ui/Panel'
-import { env } from '../config/env'
-import { PROTOTYPE_RISK_FACTORS, riskSnapshotMeta } from '../data/riskAssessments'
-import { listRiskAssessments } from '../services/riskService'
+import { ErrorState } from '../components/ui/StateFeedback'
+import { useToast } from '../hooks/useToast'
+import {
+  acknowledgeRiskAlert,
+  evaluateRisk,
+  getRiskAssessmentById,
+  getRiskStats,
+  listRiskAlerts,
+  listRiskAssessments,
+} from '../services/riskService'
 import { cx } from '../utils/cx'
+import { getOrCreateDeviceId } from '../utils/deviceId'
 
-const WINDOW_MS = {
-  '24h': 24 * 60 * 60 * 1000,
-  '7d': 7 * 24 * 60 * 60 * 1000,
-  '30d': 30 * 24 * 60 * 60 * 1000,
+function resolveDateRange(preset, startDate, endDate) {
+  if (preset === 'all') return { fromDate: '', toDate: '' }
+  const now = new Date()
+  if (preset === '24h') {
+    return { fromDate: new Date(now.getTime() - 24 * 3600 * 1000).toISOString(), toDate: '' }
+  }
+  if (preset === '7d') {
+    return { fromDate: new Date(now.getTime() - 7 * 24 * 3600 * 1000).toISOString(), toDate: '' }
+  }
+  if (preset === '30d') {
+    return { fromDate: new Date(now.getTime() - 30 * 24 * 3600 * 1000).toISOString(), toDate: '' }
+  }
+  return {
+    fromDate: startDate ? `${startDate}T00:00:00Z` : '',
+    toDate: endDate ? `${endDate}T23:59:59Z` : '',
+  }
 }
 
 export default function RiskAssessmentPage() {
+  const { notify } = useToast()
+  const [searchParams, setSearchParams] = useSearchParams()
+
+  const [stats, setStats] = useState(null)
   const [assessments, setAssessments] = useState([])
-  const [trends, setTrends] = useState({})
-  const [factorCatalog, setFactorCatalog] = useState(PROTOTYPE_RISK_FACTORS)
-  const [snapshotMeta, setSnapshotMeta] = useState({
-    generatedAt: '',
-    referenceNowIso: riskSnapshotMeta.referenceNowIso,
-    mfaReevaluationNote: riskSnapshotMeta.mfaReevaluationNote,
-    source: env.useApi ? 'live' : 'mock',
-  })
+  const [totalFiltered, setTotalFiltered] = useState(0)
+  const [totalPages, setTotalPages] = useState(0)
+  const [alerts, setAlerts] = useState([])
+  const [alertStatusFilter, setAlertStatusFilter] = useState('all')
+
   const [loading, setLoading] = useState(true)
   const [loadError, setLoadError] = useState(null)
+  const [evaluating, setEvaluating] = useState(false)
+  const [acknowledgingId, setAcknowledgingId] = useState(null)
+  const [selectedAssessment, setSelectedAssessment] = useState(null)
 
   const [search, setSearch] = useState('')
   const [levelFilter, setLevelFilter] = useState('all')
@@ -36,39 +61,64 @@ export default function RiskAssessmentPage() {
   const [datePreset, setDatePreset] = useState('all')
   const [startDate, setStartDate] = useState('')
   const [endDate, setEndDate] = useState('')
-  const [sortBy, setSortBy] = useState('timestamp')
+  const [sortBy, setSortBy] = useState('created_at')
   const [sortDirection, setSortDirection] = useState('desc')
   const [page, setPage] = useState(1)
   const [pageSize, setPageSize] = useState(8)
-  const [selectedAssessmentId, setSelectedAssessmentId] = useState(null)
+  const [refreshTick, setRefreshTick] = useState(0)
 
-  const applyResponse = useCallback((response) => {
-    setAssessments(response.assessments ?? [])
-    setTrends(response.trends ?? {})
-    setFactorCatalog(response.factorCatalog ?? PROTOTYPE_RISK_FACTORS)
-    setSnapshotMeta({
-      generatedAt: response.generatedAt ?? '',
-      referenceNowIso: response.referenceNowIso ?? new Date().toISOString(),
-      mfaReevaluationNote:
-        response.mfaReevaluationNote ?? riskSnapshotMeta.mfaReevaluationNote,
-      source: response.source ?? (env.useApi ? 'live' : 'mock'),
-    })
-    setLoadError(null)
-  }, [])
+  // Deep-link support: /risk?id=<assessment_uuid>
+  const deepLinkId = searchParams.get('id')
+  useEffect(() => {
+    if (!deepLinkId) return undefined
+    let active = true
+    getRiskAssessmentById(deepLinkId)
+      .then((detail) => {
+        if (active) setSelectedAssessment(detail)
+      })
+      .catch(() => {
+        // Ignore unknown deep-link IDs gracefully.
+      })
+    return () => {
+      active = false
+    }
+  }, [deepLinkId])
 
   useEffect(() => {
     let active = true
+    const { fromDate, toDate } = resolveDateRange(datePreset, startDate, endDate)
 
-    listRiskAssessments({ delayMs: 180 })
-      .then((response) => {
-        if (active) applyResponse(response)
+    Promise.all([
+      getRiskStats(),
+      listRiskAssessments({
+        search,
+        riskLevel: levelFilter,
+        recommendedAction: decisionFilter,
+        fromDate,
+        toDate,
+        sortBy,
+        sortOrder: sortDirection,
+        page,
+        pageSize,
+      }),
+      listRiskAlerts({ status: alertStatusFilter, page: 1, pageSize: 10 }),
+    ])
+      .then(([statsData, listData, alertsData]) => {
+        if (!active) return
+        setStats(statsData)
+        setAssessments(listData.items ?? [])
+        setTotalFiltered(listData.total ?? 0)
+        setTotalPages(listData.total_pages ?? 0)
+        setAlerts(alertsData.items ?? [])
+        setLoadError(null)
       })
       .catch((err) => {
-        if (active) {
-          setLoadError(
-            err instanceof Error ? err.message : 'Unable to load risk assessments.',
-          )
-        }
+        if (!active) return
+        setLoadError(
+          err instanceof Error
+            ? err.message
+            : 'Unable to load risk analytics from /api/risk. Ensure FastAPI is running and you are authenticated.',
+        )
       })
       .finally(() => {
         if (active) setLoading(false)
@@ -77,70 +127,7 @@ export default function RiskAssessmentPage() {
     return () => {
       active = false
     }
-  }, [applyResponse])
-
-  async function handleRefresh() {
-    setLoading(true)
-    setLoadError(null)
-    try {
-      const response = await listRiskAssessments({ delayMs: 220 })
-      applyResponse(response)
-    } catch (err) {
-      setLoadError(
-        err instanceof Error ? err.message : 'Unable to load risk assessments.',
-      )
-    } finally {
-      setLoading(false)
-    }
-  }
-
-  const filteredAndSortedAssessments = useMemo(() => {
-    const query = search.trim().toLowerCase()
-    const anchorMs = Date.parse(snapshotMeta.referenceNowIso)
-    const customStartMs = startDate ? Date.parse(`${startDate}T00:00:00Z`) : null
-    const customEndMs = endDate ? Date.parse(`${endDate}T23:59:59.999Z`) : null
-
-    const filtered = assessments.filter((item) => {
-      if (levelFilter !== 'all' && item.riskLevel !== levelFilter) {
-        return false
-      }
-      if (decisionFilter !== 'all' && item.decision !== decisionFilter) {
-        return false
-      }
-
-      const itemTimeMs = Date.parse(item.timestamp)
-      if (datePreset in WINDOW_MS) {
-        if (anchorMs - itemTimeMs > WINDOW_MS[datePreset]) {
-          return false
-        }
-      } else if (datePreset === 'custom') {
-        if (customStartMs && itemTimeMs < customStartMs) return false
-        if (customEndMs && itemTimeMs > customEndMs) return false
-      }
-
-      if (!query) return true
-
-      return (
-        item.id.toLowerCase().includes(query) ||
-        item.user.username.toLowerCase().includes(query) ||
-        item.user.fullName.toLowerCase().includes(query) ||
-        item.device.name.toLowerCase().includes(query) ||
-        item.device.id.toLowerCase().includes(query) ||
-        item.resource.name.toLowerCase().includes(query)
-      )
-    })
-
-    return [...filtered].sort((a, b) => {
-      let comparison = 0
-      if (sortBy === 'riskScore') {
-        comparison = a.riskScore - b.riskScore
-      } else {
-        comparison = Date.parse(a.timestamp) - Date.parse(b.timestamp)
-      }
-      return sortDirection === 'asc' ? comparison : -comparison
-    })
   }, [
-    assessments,
     search,
     levelFilter,
     decisionFilter,
@@ -149,21 +136,80 @@ export default function RiskAssessmentPage() {
     endDate,
     sortBy,
     sortDirection,
-    snapshotMeta.referenceNowIso,
+    page,
+    pageSize,
+    alertStatusFilter,
+    refreshTick,
   ])
 
-  const totalPages = Math.max(1, Math.ceil(filteredAndSortedAssessments.length / pageSize))
-  const safePage = Math.min(page, totalPages)
+  const triggerReload = useCallback(() => {
+    setLoading(true)
+    setRefreshTick((n) => n + 1)
+  }, [])
 
-  const paginatedAssessments = useMemo(() => {
-    const start = (safePage - 1) * pageSize
-    return filteredAndSortedAssessments.slice(start, start + pageSize)
-  }, [filteredAndSortedAssessments, safePage, pageSize])
+  async function handleRunLiveEvaluation() {
+    setEvaluating(true)
+    try {
+      const evaluated = await evaluateRisk({
+        clientDeviceUuid: getOrCreateDeviceId(),
+        resourceCode: 'finance-portal',
+      })
+      setSelectedAssessment(evaluated)
+      notify({
+        tone: evaluated.risk_level === 'LOW' ? 'success' : 'warning',
+        title: `Risk evaluated: ${evaluated.score}/100 (${evaluated.risk_level})`,
+        message: `Backend recommended ${evaluated.recommended_action}.${evaluated.alert_created ? ' Unified RISK alert emitted.' : ''}`,
+      })
+      triggerReload()
+    } catch (err) {
+      notify({
+        tone: 'error',
+        title: 'Risk evaluation failed',
+        message: err instanceof Error ? err.message : 'Unable to run backend risk evaluation.',
+      })
+    } finally {
+      setEvaluating(false)
+    }
+  }
 
-  const selectedAssessment = useMemo(
-    () => assessments.find((item) => item.id === selectedAssessmentId) ?? null,
-    [assessments, selectedAssessmentId],
-  )
+  async function handleInspectAssessment(itemOrId) {
+    const id = typeof itemOrId === 'string' ? itemOrId : itemOrId.id
+    if (typeof itemOrId === 'object') {
+      setSelectedAssessment(itemOrId)
+    }
+    try {
+      const fresh = await getRiskAssessmentById(id)
+      setSelectedAssessment(fresh)
+    } catch (err) {
+      notify({
+        tone: 'error',
+        title: 'Unable to load assessment details',
+        message: err instanceof Error ? err.message : 'Request failed.',
+      })
+    }
+  }
+
+  async function handleAcknowledgeAlert(alertId) {
+    setAcknowledgingId(alertId)
+    try {
+      const updated = await acknowledgeRiskAlert(alertId)
+      setAlerts((current) => current.map((a) => (a.id === updated.id ? updated : a)))
+      notify({
+        tone: 'success',
+        title: 'Risk alert acknowledged',
+        message: 'Alert status updated to ACKNOWLEDGED in unified security_alerts.',
+      })
+      triggerReload()
+    } catch (err) {
+      notify({
+        tone: 'error',
+        title: 'Acknowledgement failed',
+        message: err instanceof Error ? err.message : 'Unable to acknowledge risk alert.',
+      })
+    } finally {
+      setAcknowledgingId(null)
+    }
+  }
 
   const hasActiveFilters =
     search.trim() !== '' ||
@@ -173,58 +219,13 @@ export default function RiskAssessmentPage() {
     startDate !== '' ||
     endDate !== ''
 
-  function handleSearchChange(value) {
-    setSearch(value)
-    setPage(1)
-  }
-
-  function handleLevelChange(value) {
-    setLevelFilter(value)
-    setPage(1)
-  }
-
-  function handleDecisionChange(value) {
-    setDecisionFilter(value)
-    setPage(1)
-  }
-
-  function handleDatePresetChange(value) {
-    setDatePreset(value)
-    if (value !== 'custom') {
-      setStartDate('')
-      setEndDate('')
-    }
-    setPage(1)
-  }
-
-  function handleStartDateChange(value) {
-    setStartDate(value)
-    setPage(1)
-  }
-
-  function handleEndDateChange(value) {
-    setEndDate(value)
-    setPage(1)
-  }
-
-  function handleSortSelect(nextField, nextDirection) {
-    setSortBy(nextField)
-    setSortDirection(nextDirection)
-    setPage(1)
-  }
-
   function handleSortColumn(field) {
     if (sortBy === field) {
-      setSortDirection((current) => (current === 'desc' ? 'asc' : 'desc'))
+      setSortDirection((cur) => (cur === 'desc' ? 'asc' : 'desc'))
     } else {
       setSortBy(field)
       setSortDirection('desc')
     }
-    setPage(1)
-  }
-
-  function handlePageSizeChange(nextSize) {
-    setPageSize(nextSize)
     setPage(1)
   }
 
@@ -240,30 +241,11 @@ export default function RiskAssessmentPage() {
 
   if (loadError) {
     return (
-      <Panel
+      <ErrorState
         title="Risk assessments unavailable"
-        description="The console could not retrieve contextual risk evaluations from the risk service."
-      >
-        <div className="flex flex-col items-start gap-4 sm:flex-row sm:items-center sm:justify-between">
-          <div className="flex items-start gap-3">
-            <span className="flex size-9 shrink-0 items-center justify-center rounded-lg border border-rose-500/30 bg-rose-500/15 text-rose-300">
-              <AlertTriangle className="size-[18px]" aria-hidden="true" />
-            </span>
-            <div>
-              <p className="text-sm font-medium text-ink">Failed to fetch risk assessment records</p>
-              <p className="mt-1 text-xs text-muted">{loadError}</p>
-            </div>
-          </div>
-          <button
-            type="button"
-            onClick={handleRefresh}
-            className="inline-flex cursor-pointer items-center gap-2 rounded-lg border border-line bg-navy-850 px-3.5 py-2 text-xs font-medium text-ink hover:border-line-strong hover:bg-navy-800"
-          >
-            <RefreshCw className="size-3.5" aria-hidden="true" />
-            Retry
-          </button>
-        </div>
-      </Panel>
+        message={loadError}
+        onRetry={triggerReload}
+      />
     )
   }
 
@@ -271,83 +253,132 @@ export default function RiskAssessmentPage() {
     <div className="flex flex-col gap-4">
       <div className="flex flex-wrap items-center justify-between gap-2">
         <p className="text-xs text-faint">
-          <span className="mr-2 rounded border border-line px-1.5 py-0.5 font-mono text-[10px] uppercase tracking-wider text-muted">
-            {env.useApi ? 'Live' : 'Mock'}
+          <span className="mr-2 rounded border border-cyan-400/30 bg-cyan-400/10 px-1.5 py-0.5 font-mono text-[10px] uppercase tracking-wider text-cyan-300">
+            Live API
           </span>
-          {snapshotMeta.generatedAt ? `Snapshot ${snapshotMeta.generatedAt} · ` : ''}
-          Simulated risk assessments · Illustrative prototype weights (not production-calibrated)
+          Authoritative FastAPI Risk Assessment Engine (`/api/risk`) · Rule-based 0–100 scoring
         </p>
 
-        <button
-          type="button"
-          disabled={loading}
-          onClick={handleRefresh}
-          className="inline-flex cursor-pointer items-center gap-1.5 rounded-lg border border-line bg-navy-900 px-3 py-1.5 text-xs font-medium text-muted hover:border-line-strong hover:text-ink disabled:cursor-not-allowed disabled:opacity-50"
-        >
-          <RefreshCw className={cx('size-3.5', loading && 'animate-spin')} aria-hidden="true" />
-          Refresh
-        </button>
+        <div className="flex items-center gap-2">
+          <button
+            type="button"
+            disabled={loading}
+            onClick={triggerReload}
+            className="inline-flex cursor-pointer items-center gap-1.5 rounded-lg border border-line bg-navy-900 px-3 py-1.5 text-xs font-medium text-muted hover:border-line-strong hover:text-ink disabled:opacity-50"
+          >
+            <RefreshCw className={cx('size-3.5', loading && 'animate-spin')} aria-hidden="true" />
+            Refresh
+          </button>
+          <button
+            type="button"
+            disabled={evaluating}
+            onClick={handleRunLiveEvaluation}
+            className="inline-flex cursor-pointer items-center gap-1.5 rounded-lg bg-cyan-400 px-3.5 py-1.5 text-xs font-semibold text-navy-950 hover:bg-cyan-300 disabled:opacity-60"
+          >
+            <Play className="size-3.5" aria-hidden="true" />
+            {evaluating ? 'Evaluating…' : 'Evaluate current session'}
+          </button>
+        </div>
       </div>
 
       <RiskSummaryCards
-        assessments={assessments}
+        stats={stats}
         loading={loading}
         activeLevel={levelFilter}
-        onSelectLevel={handleLevelChange}
+        onSelectLevel={(next) => {
+          setLevelFilter(next)
+          setPage(1)
+        }}
       />
 
-      <RiskAnalyticsSection
-        assessments={assessments}
-        trends={trends}
-        factorCatalog={factorCatalog}
-        loading={loading}
+      <RiskAnalyticsSection stats={stats} loading={loading} />
+
+      <RiskAlertsPanel
+        alerts={alerts}
+        statusFilter={alertStatusFilter}
+        onStatusChange={setAlertStatusFilter}
+        acknowledgingId={acknowledgingId}
+        onAcknowledge={handleAcknowledgeAlert}
+        onSelectAssessment={handleInspectAssessment}
       />
 
       <RiskFiltersBar
         search={search}
-        onSearchChange={handleSearchChange}
+        onSearchChange={(val) => {
+          setSearch(val)
+          setPage(1)
+        }}
         levelFilter={levelFilter}
-        onLevelChange={handleLevelChange}
+        onLevelChange={(val) => {
+          setLevelFilter(val)
+          setPage(1)
+        }}
         decisionFilter={decisionFilter}
-        onDecisionChange={handleDecisionChange}
+        onDecisionChange={(val) => {
+          setDecisionFilter(val)
+          setPage(1)
+        }}
         datePreset={datePreset}
-        onDatePresetChange={handleDatePresetChange}
+        onDatePresetChange={(val) => {
+          setDatePreset(val)
+          if (val !== 'custom') {
+            setStartDate('')
+            setEndDate('')
+          }
+          setPage(1)
+        }}
         startDate={startDate}
         endDate={endDate}
-        onStartDateChange={handleStartDateChange}
-        onEndDateChange={handleEndDateChange}
+        onStartDateChange={(val) => {
+          setStartDate(val)
+          setPage(1)
+        }}
+        onEndDateChange={(val) => {
+          setEndDate(val)
+          setPage(1)
+        }}
         sortBy={sortBy}
         sortDirection={sortDirection}
-        onSortSelect={handleSortSelect}
+        onSortSelect={(field, dir) => {
+          setSortBy(field)
+          setSortDirection(dir)
+          setPage(1)
+        }}
         hasActiveFilters={hasActiveFilters}
         onResetFilters={handleResetFilters}
-        totalMatched={filteredAndSortedAssessments.length}
-        totalAssessments={assessments.length}
+        totalMatched={totalFiltered}
+        totalAssessments={stats?.total_assessments ?? totalFiltered}
       />
 
       <RiskAssessmentTable
-        assessments={paginatedAssessments}
-        totalFiltered={filteredAndSortedAssessments.length}
-        page={safePage}
+        assessments={assessments}
+        totalFiltered={totalFiltered}
+        page={page}
         totalPages={totalPages}
         pageSize={pageSize}
         onPageChange={setPage}
-        onPageSizeChange={handlePageSizeChange}
+        onPageSizeChange={(size) => {
+          setPageSize(size)
+          setPage(1)
+        }}
         sortBy={sortBy}
         sortDirection={sortDirection}
         onSortColumn={handleSortColumn}
         loading={loading}
-        selectedAssessmentId={selectedAssessmentId}
+        selectedAssessmentId={selectedAssessment?.id ?? null}
         hasActiveFilters={hasActiveFilters}
         onResetFilters={handleResetFilters}
-        onViewDetails={(item) => setSelectedAssessmentId(item.id)}
+        onViewDetails={handleInspectAssessment}
       />
 
       <RiskDetailsDrawer
         assessment={selectedAssessment}
-        factorCatalog={factorCatalog}
-        mfaReevaluationNote={snapshotMeta.mfaReevaluationNote}
-        onClose={() => setSelectedAssessmentId(null)}
+        onClose={() => {
+          setSelectedAssessment(null)
+          if (deepLinkId) {
+            setSearchParams({})
+          }
+        }}
       />
     </div>
   )

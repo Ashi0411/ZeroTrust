@@ -1,68 +1,90 @@
 /**
- * Risk Assessment service abstraction.
+ * Live Risk Assessment Engine API service (`/api/risk`).
  *
- * IMPORTANT INTEGRATION NOTES:
- * - When VITE_USE_API=true, this service delegates to FastAPI via apiClient.
- * - Backend risk scores, factor weights, policy overrides, and access decisions
- *   MUST be treated as authoritative when API integration is enabled. The
- *   frontend never performs real authorization enforcement or authoritative
- *   risk calculation.
- * - Coordinate exact FastAPI endpoint paths, query parameters, and response
- *   schemas with the backend developer before enabling VITE_USE_API=true.
+ * Connected directly to Prompt 04 FastAPI endpoints via centralized Axios (`./api`).
+ * All risk scores, levels, contributing factors, and access decisions are computed
+ * authoritatively on the backend — never calculated or overridden on the client.
  */
 
-import { env } from '../config/env'
-import {
-  PROTOTYPE_RISK_FACTORS,
-  riskAssessmentsMock,
-  riskSnapshotMeta,
-  riskTrendMock,
-} from '../data/riskAssessments'
-import { apiRequest } from './apiClient'
+import api from './api'
 
-// Placeholder path pending backend API contract confirmation.
-const RISK_ASSESSMENTS_PATH = '/v1/risk/assessments'
-
-function cloneData(value) {
-  return structuredClone(value)
-}
-
-function wait(ms) {
-  return new Promise((resolve) => {
-    setTimeout(resolve, ms)
-  })
-}
-
-export async function listRiskAssessments({ delayMs = 180 } = {}) {
-  if (env.useApi) {
-    // Backend response is authoritative for scores, levels, and access decisions.
-    return apiRequest(RISK_ASSESSMENTS_PATH)
+export async function listRiskAssessments({
+  search = '',
+  riskLevel = '',
+  recommendedAction = '',
+  userId = '',
+  fromDate = '',
+  toDate = '',
+  sortBy = 'created_at',
+  sortOrder = 'desc',
+  page = 1,
+  pageSize = 8,
+} = {}) {
+  const params = {
+    sort_by: sortBy,
+    sort_order: sortOrder,
+    page,
+    page_size: pageSize,
   }
-
-  if (delayMs > 0) {
-    await wait(delayMs)
+  if (search.trim()) params.search = search.trim()
+  if (riskLevel && riskLevel !== 'all') params.risk_level = riskLevel
+  if (recommendedAction && recommendedAction !== 'all') {
+    params.recommended_action = recommendedAction
   }
+  if (userId) params.user_id = userId
+  if (fromDate) params.from_date = fromDate
+  if (toDate) params.to_date = toDate
 
-  return {
-    assessments: cloneData(riskAssessmentsMock),
-    trends: cloneData(riskTrendMock),
-    factorCatalog: cloneData(PROTOTYPE_RISK_FACTORS),
-    generatedAt: riskSnapshotMeta.generatedAt,
-    referenceNowIso: riskSnapshotMeta.referenceNowIso,
-    weightsDisclaimer: riskSnapshotMeta.weightsDisclaimer,
-    mfaReevaluationNote: riskSnapshotMeta.mfaReevaluationNote,
-    source: 'mock',
-  }
+  const response = await api.get('/risk/assessments', { params })
+  return response.data
 }
 
 export async function getRiskAssessmentById(assessmentId) {
-  if (env.useApi) {
-    return apiRequest(`${RISK_ASSESSMENTS_PATH}/${encodeURIComponent(assessmentId)}`)
-  }
+  const response = await api.get(`/risk/assessments/${encodeURIComponent(assessmentId)}`)
+  return response.data
+}
 
-  const found = riskAssessmentsMock.find((item) => item.id === assessmentId)
-  if (!found) {
-    throw new Error(`Risk assessment "${assessmentId}" was not found in the local dataset.`)
-  }
-  return cloneData(found)
+export async function getRiskStats() {
+  const response = await api.get('/risk/stats')
+  return response.data
+}
+
+export async function evaluateRisk({
+  userId = null,
+  clientDeviceUuid = null,
+  deviceId = null,
+  resourceId = null,
+  resourceCode = null,
+} = {}) {
+  // Never submit risk_score, risk_level, trust_status, or decision fields.
+  const payload = {}
+  if (userId) payload.user_id = userId
+  if (clientDeviceUuid) payload.client_device_uuid = clientDeviceUuid
+  if (deviceId) payload.device_id = deviceId
+  if (resourceId) payload.resource_id = resourceId
+  if (resourceCode) payload.resource_code = resourceCode
+
+  const response = await api.post('/risk/evaluate', payload)
+  return response.data
+}
+
+export async function listRiskAlerts({
+  status = '',
+  severity = '',
+  search = '',
+  page = 1,
+  pageSize = 10,
+} = {}) {
+  const params = { page, page_size: pageSize }
+  if (status && status !== 'all') params.status = status
+  if (severity && severity !== 'all') params.severity = severity
+  if (search.trim()) params.search = search.trim()
+
+  const response = await api.get('/risk/alerts', { params })
+  return response.data
+}
+
+export async function acknowledgeRiskAlert(alertId) {
+  const response = await api.post(`/risk/alerts/${encodeURIComponent(alertId)}/acknowledge`)
+  return response.data
 }

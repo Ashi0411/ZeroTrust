@@ -1,35 +1,26 @@
-import {
-  Activity,
-  AlertTriangle,
-  CheckCircle2,
-  Clock,
-  Info,
-  KeyRound,
-  Laptop,
-  Lock,
-  ShieldAlert,
-  User,
-  X,
-  XCircle,
-} from 'lucide-react'
+import { Info, KeyRound, Laptop, User, X } from 'lucide-react'
 import { useEffect } from 'react'
-import { PROTOTYPE_RISK_FACTORS, riskSnapshotMeta } from '../../data/riskAssessments'
+import { DEFAULT_MFA_REEVALUATION_NOTE } from '../../config/riskConfig'
 import { cx } from '../../utils/cx'
 import RiskScoreBar from '../ui/RiskScoreBar'
 import StatusBadge from '../ui/StatusBadge'
 
-const policyIcons = {
-  Pass: { icon: CheckCircle2, className: 'text-emerald-300' },
-  Warning: { icon: AlertTriangle, className: 'text-amber-300' },
-  Fail: { icon: XCircle, className: 'text-rose-300' },
+function formatUtc(iso) {
+  if (!iso) return '—'
+  const d = new Date(iso)
+  if (Number.isNaN(d.getTime())) return iso
+  return `${d.toLocaleString('en-GB', {
+    day: '2-digit',
+    month: 'short',
+    year: 'numeric',
+    hour: '2-digit',
+    minute: '2-digit',
+    second: '2-digit',
+    timeZone: 'UTC',
+  })} UTC`
 }
 
-export default function RiskDetailsDrawer({
-  assessment,
-  factorCatalog = PROTOTYPE_RISK_FACTORS,
-  mfaReevaluationNote = riskSnapshotMeta.mfaReevaluationNote,
-  onClose,
-}) {
+export default function RiskDetailsDrawer({ assessment, onClose }) {
   useEffect(() => {
     if (!assessment) return undefined
 
@@ -45,8 +36,8 @@ export default function RiskDetailsDrawer({
 
   if (!assessment) return null
 
-  const triggeredMap = new Map((assessment.factors ?? []).map((factor) => [factor.id, factor]))
-  const triggeredCount = assessment.factors?.length ?? 0
+  const factors = Array.isArray(assessment.factors) ? assessment.factors : []
+  const triggeredCount = factors.filter((f) => f.triggered).length
 
   return (
     <div
@@ -67,17 +58,14 @@ export default function RiskDetailsDrawer({
         <header className="flex items-start justify-between gap-4 border-b border-line px-5 py-4">
           <div className="min-w-0">
             <div className="flex flex-wrap items-center gap-2">
-              <h2 id="risk-drawer-title" className="font-mono text-base font-semibold text-ink">
+              <h2 id="risk-drawer-title" className="font-mono text-sm font-semibold text-ink">
                 {assessment.id}
               </h2>
-              <StatusBadge value={assessment.riskLevel} dot />
-              <StatusBadge value={assessment.decision} dot />
-              {assessment.policyOverride && <StatusBadge value="Override" />}
+              <StatusBadge value={assessment.risk_level} dot />
+              <StatusBadge value={assessment.recommended_action} dot />
             </div>
-            <p className="mt-1 flex flex-wrap items-center gap-2 font-mono text-xs text-faint">
-              <span>{assessment.timestampDisplay}</span>
-              <span>·</span>
-              <span>{assessment.timestampRelative}</span>
+            <p className="mt-1 font-mono text-xs text-faint">
+              Evaluated {formatUtc(assessment.created_at)}
             </p>
           </div>
           <button
@@ -91,283 +79,148 @@ export default function RiskDetailsDrawer({
         </header>
 
         <div className="app-scroll flex-1 space-y-5 overflow-y-auto px-5 py-5">
-          {/* Mock notice & overall risk score */}
+          {/* Score summary */}
           <section className="rounded-xl border border-line bg-navy-950/60 p-4">
             <div className="flex flex-wrap items-center justify-between gap-2">
               <p className="text-[11px] font-medium uppercase tracking-[0.14em] text-faint">
-                Overall Risk Score
+                Backend Contextual Risk Score
               </p>
               <span className="rounded border border-cyan-400/30 bg-cyan-400/10 px-1.5 py-0.5 font-mono text-[10px] uppercase tracking-wider text-cyan-300">
-                Mock Assessment
+                Authoritative
               </span>
             </div>
 
-            <RiskScoreBar score={assessment.riskScore} size="md" showBand className="mt-3" />
+            <RiskScoreBar score={assessment.score} size="md" showBand className="mt-3" />
 
-            <div className="mt-3 flex flex-wrap items-center justify-between gap-2 border-t border-line/70 pt-2.5 font-mono text-[11px] text-faint">
-              <span>0–29 Low</span>
-              <span>30–69 Medium</span>
-              <span>70–100 High</span>
+            <div className="mt-3 flex flex-wrap items-center justify-between gap-2 border-t border-line/70 pt-2.5 font-mono text-[10px] text-faint">
+              <span>0–29 LOW</span>
+              <span>30–69 MEDIUM</span>
+              <span>70–89 HIGH</span>
+              <span>90–100 CRITICAL</span>
             </div>
           </section>
 
-          {/* Policy override callout when applicable */}
-          {assessment.policyOverride && (
-            <section className="rounded-xl border border-violet-400/35 bg-violet-400/10 p-4">
-              <div className="flex items-start gap-2.5">
-                <ShieldAlert className="mt-0.5 size-4 shrink-0 text-violet-300" aria-hidden="true" />
-                <div>
-                  <p className="text-xs font-semibold uppercase tracking-[0.12em] text-violet-200">
-                    Mandatory Policy Override Active
-                  </p>
-                  <p className="mt-1 text-xs leading-5 text-ink">
-                    {assessment.overrideReason}
-                  </p>
-                  <p className="mt-1 text-[11px] text-muted">
-                    Mandatory policy violations, revoked accounts, and blocked devices always
-                    override risk-based decisions.
-                  </p>
-                </div>
-              </div>
-            </section>
-          )}
-
-          {/* Decision explanation */}
-          <section>
-            <h3 className="text-xs font-semibold uppercase tracking-[0.12em] text-faint">
-              Decision Explanation
-            </h3>
-            <div className="mt-2.5 rounded-xl border border-line bg-navy-950/50 p-4">
-              <div className="flex items-center justify-between gap-2">
-                <span className="text-xs text-faint">Issued Access Decision</span>
-                <StatusBadge value={assessment.decision} dot />
-              </div>
-              <p className="mt-2.5 text-xs leading-5 text-muted">{assessment.decisionExplanation}</p>
-            </div>
-          </section>
-
-          {/* MFA requirement & re-evaluation rule */}
-          <section>
-            <h3 className="flex items-center gap-2 text-xs font-semibold uppercase tracking-[0.12em] text-faint">
-              <KeyRound className="size-3.5 text-cyan-300" aria-hidden="true" />
-              MFA Requirement
-            </h3>
-            <div className="mt-2.5 rounded-xl border border-line bg-navy-950/50 p-4">
-              <div className="flex flex-wrap items-center justify-between gap-2">
-                <div>
-                  <p className="text-xs font-medium text-ink">{assessment.mfaRequirement.method}</p>
-                  <p className="mt-1 text-xs leading-5 text-muted">
-                    {assessment.mfaRequirement.detail}
-                  </p>
-                </div>
-                <StatusBadge value={assessment.mfaRequirement.status} />
-              </div>
-
-              <div className="mt-3 flex items-start gap-2 rounded-lg border border-amber-400/25 bg-amber-400/[0.07] px-3 py-2 text-[11px] leading-4 text-amber-200">
-                <Info className="mt-0.5 size-3.5 shrink-0 text-amber-300" aria-hidden="true" />
-                <span>{mfaReevaluationNote}</span>
-              </div>
-            </div>
-          </section>
-
-          {/* Requested resource & user/device info */}
+          {/* User & Device Context */}
           <section className="grid gap-3 sm:grid-cols-2">
             <div className="rounded-xl border border-line bg-navy-950/50 p-4">
               <h3 className="flex items-center gap-1.5 text-[11px] font-semibold uppercase tracking-[0.12em] text-faint">
                 <User className="size-3.5 text-cyan-300" aria-hidden="true" />
-                User Information
+                Evaluated User
               </h3>
-              <div className="mt-2.5 flex items-center justify-between gap-2">
-                <p className="truncate text-sm font-medium text-ink">{assessment.user.fullName}</p>
-                <StatusBadge value={assessment.user.accountStatus} dot />
-              </div>
-              <p className="mt-1 font-mono text-xs text-cyan-300">{assessment.user.username}</p>
-              <p className="mt-1 text-xs text-faint">{assessment.user.department}</p>
+              <p className="mt-2.5 truncate text-sm font-medium text-ink">
+                {assessment.user?.full_name || 'Enterprise User'}
+              </p>
+              <p className="mt-0.5 truncate font-mono text-xs text-cyan-300">
+                {assessment.user?.email || assessment.user_id}
+              </p>
+              {assessment.user?.department && (
+                <p className="mt-1 text-xs text-faint">{assessment.user.department}</p>
+              )}
             </div>
 
             <div className="rounded-xl border border-line bg-navy-950/50 p-4">
               <h3 className="flex items-center gap-1.5 text-[11px] font-semibold uppercase tracking-[0.12em] text-faint">
                 <Laptop className="size-3.5 text-cyan-300" aria-hidden="true" />
-                Device Information
+                Evaluated Device
               </h3>
-              <div className="mt-2.5 flex items-center justify-between gap-2">
-                <p className="truncate font-mono text-sm font-medium text-ink">
-                  {assessment.device.name}
+              {assessment.device ? (
+                <>
+                  <div className="mt-2.5 flex items-center justify-between gap-2">
+                    <p className="truncate font-mono text-sm font-medium text-ink">
+                      {assessment.device.name}
+                    </p>
+                    <StatusBadge value={assessment.device.trust_status} dot />
+                  </div>
+                  <p className="mt-1 text-xs text-muted">
+                    {assessment.device.os_family} · Trust {assessment.device.trust_score}/100
+                  </p>
+                </>
+              ) : (
+                <p className="mt-2.5 text-xs text-faint">
+                  No registered device matched this evaluation.
                 </p>
-                <StatusBadge value={assessment.device.trustStatus} dot />
-              </div>
-              <p className="mt-1 text-xs text-muted">
-                {assessment.device.type} · {assessment.device.os}
-              </p>
-              <p className="mt-1 font-mono text-[11px] text-faint">
-                {assessment.device.ipAddress} · {assessment.device.location}
-              </p>
+              )}
             </div>
           </section>
 
-          {/* Requested Resource */}
-          <section>
-            <h3 className="flex items-center gap-2 text-xs font-semibold uppercase tracking-[0.12em] text-faint">
-              <Lock className="size-3.5 text-cyan-300" aria-hidden="true" />
-              Requested Resource
-            </h3>
-            <dl className="mt-2.5 divide-y divide-line/70 rounded-xl border border-line bg-navy-950/50 px-4">
-              <div className="flex items-center justify-between gap-4 py-2.5 text-xs">
-                <dt className="text-faint">Resource Path</dt>
-                <dd className="font-mono text-ink">{assessment.resource.name}</dd>
-              </div>
-              <div className="flex items-center justify-between gap-4 py-2.5 text-xs">
-                <dt className="text-faint">Action</dt>
-                <dd className="font-mono text-ink">{assessment.resource.action}</dd>
-              </div>
-              <div className="flex items-center justify-between gap-4 py-2.5 text-xs">
-                <dt className="text-faint">Classification</dt>
-                <dd className="text-ink">{assessment.resource.sensitivity}</dd>
-              </div>
-              <div className="flex items-center justify-between gap-4 py-2.5 text-xs">
-                <dt className="text-faint">Device ID</dt>
-                <dd className="font-mono text-ink">{assessment.device.id}</dd>
-              </div>
-            </dl>
-          </section>
-
-          {/* Individual risk factor contributions */}
+          {/* Factor breakdown */}
           <section>
             <div className="flex flex-wrap items-center justify-between gap-2">
               <h3 className="text-xs font-semibold uppercase tracking-[0.12em] text-faint">
-                Individual Risk Factor Contributions
+                Explainable Risk Factor Contributions
               </h3>
               <span className="font-mono text-[11px] text-muted">
-                {triggeredCount} of {factorCatalog.length} triggered · Total {assessment.riskScore}
+                {triggeredCount} of {factors.length} triggered · Total {assessment.score}/100
               </span>
             </div>
 
             <div className="mt-2.5 rounded-xl border border-line bg-navy-950/50 p-4">
-              <div className="mb-3 flex items-start gap-2 rounded-lg border border-line/80 bg-navy-850/70 px-3 py-2 text-[11px] leading-4 text-muted">
-                <Info className="mt-0.5 size-3.5 shrink-0 text-amber-300" aria-hidden="true" />
-                <span>
-                  Illustrative prototype weights (not production-calibrated). Backend scores are
-                  authoritative once API integration is enabled.
-                </span>
-              </div>
-
               <ul className="divide-y divide-line/70">
-                {factorCatalog.map((catalogFactor) => {
-                  const triggered = triggeredMap.get(catalogFactor.id)
-                  const contribution = triggered ? triggered.weight : 0
-
-                  return (
-                    <li key={catalogFactor.id} className="py-2.5 first:pt-0 last:pb-0">
-                      <div className="flex items-center justify-between gap-3 text-xs">
+                {factors.map((factor) => (
+                  <li key={factor.id} className="py-2.5 first:pt-0 last:pb-0">
+                    <div className="flex items-center justify-between gap-3 text-xs">
+                      <div className="flex flex-wrap items-center gap-1.5">
                         <span
                           className={cx(
                             'font-medium',
-                            triggered ? 'text-ink' : 'text-faint',
+                            factor.triggered ? 'text-ink' : 'text-faint',
                           )}
                         >
-                          {catalogFactor.label}
+                          {factor.label}
                         </span>
-                        <span
-                          className={cx(
-                            'shrink-0 font-mono text-xs',
-                            triggered ? 'text-rose-300' : 'text-faint',
-                          )}
-                        >
-                          {triggered ? `+${contribution}` : '0'} / {catalogFactor.weight}
-                        </span>
+                        {factor.is_simulated && (
+                          <span className="rounded border border-amber-400/30 bg-amber-400/10 px-1 py-0.5 font-mono text-[9px] uppercase text-amber-300">
+                            simulated
+                          </span>
+                        )}
                       </div>
-                      <div className="mt-1.5 h-1.5 w-full overflow-hidden rounded-full bg-navy-800">
-                        <div
-                          className={cx(
-                            'h-full rounded-full',
-                            triggered ? 'bg-rose-400' : 'bg-transparent',
-                          )}
-                          style={{ width: triggered ? '100%' : '0%' }}
-                        />
-                      </div>
-                      <p className="mt-1 text-[11px] text-faint">
-                        {triggered ? triggered.detail : 'Not triggered in this mock assessment.'}
-                      </p>
-                    </li>
-                  )
-                })}
+                      <span
+                        className={cx(
+                          'shrink-0 font-mono text-xs',
+                          factor.triggered ? 'text-rose-300' : 'text-faint',
+                        )}
+                      >
+                        {factor.triggered ? `+${factor.contribution}` : '0'} / {factor.weight}
+                      </span>
+                    </div>
+                    <div className="mt-1.5 h-1.5 w-full overflow-hidden rounded-full bg-navy-800">
+                      <div
+                        className={cx(
+                          'h-full rounded-full',
+                          factor.triggered ? 'bg-rose-400' : 'bg-transparent',
+                        )}
+                        style={{ width: factor.triggered ? '100%' : '0%' }}
+                      />
+                    </div>
+                    <p className="mt-1 text-[11px] leading-4 text-faint">{factor.detail}</p>
+                  </li>
+                ))}
               </ul>
             </div>
           </section>
 
-          {/* Policy evaluation results */}
-          <section>
-            <h3 className="text-xs font-semibold uppercase tracking-[0.12em] text-faint">
-              Policy Evaluation Results
-            </h3>
-            <ul className="mt-2.5 divide-y divide-line/70 rounded-xl border border-line bg-navy-950/50 px-4">
-              {assessment.policyEvaluations.map((policy) => {
-                const PolicyMeta = policyIcons[policy.result] ?? policyIcons.Warning
-                const PolicyIcon = PolicyMeta.icon
-                return (
-                  <li key={policy.id} className="flex items-start justify-between gap-3 py-3">
-                    <div className="flex min-w-0 items-start gap-2.5">
-                      <PolicyIcon
-                        className={cx('mt-0.5 size-4 shrink-0', PolicyMeta.className)}
-                        aria-hidden="true"
-                      />
-                      <div className="min-w-0">
-                        <div className="flex flex-wrap items-center gap-1.5">
-                          <p className="text-xs font-medium text-ink">{policy.name}</p>
-                          {policy.mandatory && (
-                            <span className="rounded border border-line bg-navy-850 px-1.5 py-0.5 font-mono text-[9px] uppercase tracking-wider text-faint">
-                              Mandatory
-                            </span>
-                          )}
-                        </div>
-                        <p className="mt-0.5 text-[11px] leading-4 text-faint">{policy.detail}</p>
-                      </div>
-                    </div>
-                    <div className="shrink-0">
-                      <StatusBadge value={policy.result} />
-                    </div>
-                  </li>
-                )
-              })}
-            </ul>
+          {/* Step-Up MFA re-evaluation rule */}
+          <section className="rounded-xl border border-amber-400/25 bg-amber-400/[0.07] p-4">
+            <div className="flex items-start gap-2.5 text-xs text-amber-200">
+              <KeyRound className="mt-0.5 size-4 shrink-0 text-amber-300" aria-hidden="true" />
+              <div>
+                <p className="font-semibold">Zero Trust Re-Evaluation Guarantee</p>
+                <p className="mt-1 leading-5 text-muted">{DEFAULT_MFA_REEVALUATION_NOTE}</p>
+              </div>
+            </div>
           </section>
 
-          {/* Assessment timeline */}
-          <section>
-            <h3 className="flex items-center gap-2 text-xs font-semibold uppercase tracking-[0.12em] text-faint">
-              <Activity className="size-3.5 text-cyan-300" aria-hidden="true" />
-              Assessment Timeline
-            </h3>
-            <ol className="mt-2.5 space-y-2.5 rounded-xl border border-line bg-navy-950/50 p-4">
-              {assessment.timeline.map((step, index) => (
-                <li
-                  key={`${step.stage}-${index}`}
-                  className="relative flex gap-3 pb-2.5 last:pb-0"
-                >
-                  <div className="flex flex-col items-center">
-                    <span className="mt-1 size-2 rounded-full bg-cyan-400" aria-hidden="true" />
-                    {index < assessment.timeline.length - 1 && (
-                      <span className="mt-1 w-px flex-1 bg-line" aria-hidden="true" />
-                    )}
-                  </div>
-                  <div className="min-w-0 flex-1">
-                    <div className="flex flex-wrap items-baseline justify-between gap-2">
-                      <p className="text-xs font-medium text-ink">{step.stage}</p>
-                      <span className="inline-flex items-center gap-1 font-mono text-[10px] text-faint">
-                        <Clock className="size-3" aria-hidden="true" />
-                        {step.time}
-                      </span>
-                    </div>
-                    <p className="mt-0.5 text-xs leading-5 text-muted">{step.detail}</p>
-                  </div>
-                </li>
-              ))}
-            </ol>
-          </section>
+          <div className="flex items-start gap-2 rounded-lg border border-line/80 bg-navy-850/70 px-3 py-2 text-[11px] leading-4 text-faint">
+            <Info className="mt-0.5 size-3.5 shrink-0 text-cyan-300" aria-hidden="true" />
+            <span>
+              Rule-based prototype scoring (`rule_based_prototype_v1`). The frontend never calculates
+              or overrides risk scores locally.
+            </span>
+          </div>
         </div>
 
         <footer className="flex items-center justify-between gap-3 border-t border-line bg-navy-950/70 px-5 py-3 text-[11px] text-faint">
-          <span>Read-only inspection · Backend decisions are authoritative in live mode</span>
+          <span>Read-only inspection · `/api/risk/assessments/{assessment.id.slice(0, 8)}…`</span>
           <button
             type="button"
             onClick={onClose}

@@ -7,7 +7,7 @@ import {
   ADMIN_ONLY_ROLES,
   SOC_ROLES,
   USER_DIRECTORY_ROLES,
-} from './data/navigation'
+} from './config/navigation'
 import AppLayout from './layouts/AppLayout'
 import AuthLayout from './layouts/AuthLayout'
 import AccessLogsPage from './pages/AccessLogsPage'

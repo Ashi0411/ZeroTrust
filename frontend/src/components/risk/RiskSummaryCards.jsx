@@ -3,18 +3,22 @@ import StatCard from '../ui/StatCard'
 function getAverageBandLabel(score) {
   if (score <= 29) return 'Low band (0–29)'
   if (score <= 69) return 'Medium band (30–69)'
-  return 'High band (70–100)'
+  if (score <= 89) return 'High band (70–89)'
+  return 'Critical band (90–100)'
 }
 
 export default function RiskSummaryCards({
-  assessments,
+  stats,
   loading,
   activeLevel,
   onSelectLevel,
 }) {
-  if (loading && assessments.length === 0) {
+  if (loading && !stats) {
     return (
-      <section aria-label="Risk assessment summary" className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-5">
+      <section
+        aria-label="Risk assessment summary"
+        className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-5"
+      >
         {Array.from({ length: 5 }).map((_, index) => (
           <div
             key={`risk-stat-skeleton-${index}`}
@@ -29,71 +33,72 @@ export default function RiskSummaryCards({
     )
   }
 
-  const total = assessments.length
-  const lowCount = assessments.filter((item) => item.riskLevel === 'Low').length
-  const mediumCount = assessments.filter((item) => item.riskLevel === 'Medium').length
-  const highCount = assessments.filter((item) => item.riskLevel === 'High').length
-  const overrideCount = assessments.filter((item) => item.policyOverride).length
+  const total = stats?.total_assessments ?? 0
+  const avgScore = Math.round(stats?.average_score ?? 0)
+  const openAlerts = stats?.open_risk_alerts ?? 0
+  const bandMap = Object.fromEntries(
+    (stats?.distribution ?? []).map((entry) => [entry.level, entry.count]),
+  )
 
-  const avgScore =
-    total > 0
-      ? Math.round(assessments.reduce((sum, item) => sum + item.riskScore, 0) / total)
-      : 0
-
-  const lowPct = total > 0 ? Math.round((lowCount / total) * 100) : 0
-  const mediumPct = total > 0 ? Math.round((mediumCount / total) * 100) : 0
-  const highPct = total > 0 ? Math.round((highCount / total) * 100) : 0
+  const lowCount = bandMap.LOW ?? 0
+  const mediumCount = bandMap.MEDIUM ?? 0
+  const highCount = bandMap.HIGH ?? 0
+  const criticalCount = bandMap.CRITICAL ?? 0
+  const pct = (n) => (total > 0 ? Math.round((n / total) * 100) : 0)
 
   const cards = [
     {
       id: 'total',
       levelValue: 'all',
-      label: 'Total Risk Assessments',
+      label: 'Total Assessments',
       value: total.toLocaleString('en-US'),
-      detail: `${overrideCount} mandatory policy overrides`,
+      detail: `${openAlerts} open RISK alert${openAlerts === 1 ? '' : 's'}`,
       icon: 'assessments',
       tone: 'cyan',
     },
     {
       id: 'low',
-      levelValue: 'Low',
-      label: 'Low Risk Requests',
+      levelValue: 'LOW',
+      label: 'Low Risk (0–29)',
       value: lowCount.toLocaleString('en-US'),
-      detail: `${lowPct}% in 0–29 score band`,
+      detail: `${pct(lowCount)}% · recommended ALLOW`,
       icon: 'trusted',
       tone: 'emerald',
     },
     {
       id: 'medium',
-      levelValue: 'Medium',
-      label: 'Medium Risk Requests',
+      levelValue: 'MEDIUM',
+      label: 'Medium Risk (30–69)',
       value: mediumCount.toLocaleString('en-US'),
-      detail: `${mediumPct}% in 30–69 score band`,
+      detail: `${pct(mediumCount)}% · STEP_UP_MFA`,
       icon: 'warning',
       tone: 'amber',
     },
     {
       id: 'high',
-      levelValue: 'High',
-      label: 'High Risk Requests',
-      value: highCount.toLocaleString('en-US'),
-      detail: `${highPct}% in 70–100 score band`,
+      levelValue: 'HIGH',
+      label: 'High / Critical (70–100)',
+      value: (highCount + criticalCount).toLocaleString('en-US'),
+      detail: `${highCount} High · ${criticalCount} Critical (DENY)`,
       icon: 'risk',
       tone: 'rose',
     },
     {
       id: 'average',
       levelValue: null,
-      label: 'Average Risk Score',
+      label: 'Mean Risk Score',
       value: `${avgScore}`,
-      detail: `${getAverageBandLabel(avgScore)} · lower is safer`,
+      detail: `${getAverageBandLabel(avgScore)} · backend calculated`,
       icon: 'gauge',
       tone: 'violet',
     },
   ]
 
   return (
-    <section aria-label="Risk assessment summary" className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-5">
+    <section
+      aria-label="Risk assessment summary"
+      className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-5"
+    >
       {cards.map((card) => (
         <StatCard
           key={card.id}

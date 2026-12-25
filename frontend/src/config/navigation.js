@@ -46,7 +46,7 @@ export const navigation = [
     roles: ALL_ROLES,
     icon: Laptop,
     title: 'Device Management',
-    description: 'Registered endpoints and their current trust posture.',
+    description: 'Registered endpoints and their authoritative backend trust posture.',
   },
   {
     label: 'Risk Assessment',
@@ -55,7 +55,7 @@ export const navigation = [
     roles: SOC_ROLES,
     icon: ShieldAlert,
     title: 'Risk Assessment',
-    description: 'Contextual scores used by the policy decision point.',
+    description: 'Authoritative backend contextual risk scores and risk-scoped alerts.',
   },
   {
     label: 'Behaviour Analytics',

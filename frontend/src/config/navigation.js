@@ -1,6 +1,7 @@
 import {
   Activity,
   Building2,
+  History,
   KeyRound,
   Laptop,
   LayoutDashboard,
@@ -38,6 +39,15 @@ export const navigation = [
     icon: Building2,
     title: 'Protected Resources',
     description: 'ABC Technologies portals protected by continuous PDP/PEP verification.',
+  },
+  {
+    label: 'Access Requests',
+    to: '/access-requests',
+    section: 'Operations',
+    roles: ALL_ROLES,
+    icon: History,
+    title: 'Access Request History',
+    description: 'Chronological Zero Trust PDP decisions (ALLOW, STEP_UP_MFA, DENY) and reasons.',
   },
   {
     label: 'Device Management',

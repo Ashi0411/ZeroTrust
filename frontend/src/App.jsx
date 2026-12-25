@@ -1,16 +1,17 @@
 import { BrowserRouter, Route, Routes } from 'react-router-dom'
 import ProtectedRoute from './components/auth/ProtectedRoute'
-import ModulePlaceholderPage from './components/common/ModulePlaceholderPage'
-import AuthProvider from './context/AuthProvider'
-import ToastProvider from './context/ToastProvider'
 import {
   ADMIN_ONLY_ROLES,
   SOC_ROLES,
   USER_DIRECTORY_ROLES,
 } from './config/navigation'
+import AuthProvider from './context/AuthProvider'
+import ToastProvider from './context/ToastProvider'
 import AppLayout from './layouts/AppLayout'
 import AuthLayout from './layouts/AuthLayout'
 import AccessLogsPage from './pages/AccessLogsPage'
+import AccessPoliciesPage from './pages/AccessPoliciesPage'
+import AccessRequestsHistoryPage from './pages/AccessRequestsHistoryPage'
 import BehaviourAnalyticsPage from './pages/BehaviourAnalyticsPage'
 import DashboardPage from './pages/DashboardPage'
 import DeviceManagementPage from './pages/DeviceManagementPage'
@@ -21,6 +22,7 @@ import MfaSetupPage from './pages/MfaSetupPage'
 import MfaVerifyPage from './pages/MfaVerifyPage'
 import NotFoundPage from './pages/NotFoundPage'
 import ProfilePage from './pages/ProfilePage'
+import ProtectedResourcesPage from './pages/ProtectedResourcesPage'
 import RegisterPage from './pages/RegisterPage'
 import ResetPasswordPage from './pages/ResetPasswordPage'
 import RiskAssessmentPage from './pages/RiskAssessmentPage'
@@ -52,19 +54,8 @@ export default function App() {
               <Route element={<AppLayout />}>
                 <Route index element={<DashboardPage />} />
 
-                <Route
-                  path="resources"
-                  element={
-                    <ModulePlaceholderPage
-                      title="ABC Technologies Protected Resources"
-                      description="Access HR, Finance, IT Admin, Confidential Documents, and Project Management portals via real-time PDP/PEP evaluation and Step-Up MFA."
-                      apiPrefix="/api/resources · /api/access/request"
-                      plannedPrompt="Prompt 12"
-                      roles={['Admin', 'Security Analyst', 'Manager', 'Employee']}
-                    />
-                  }
-                />
-
+                <Route path="resources" element={<ProtectedResourcesPage />} />
+                <Route path="access-requests" element={<AccessRequestsHistoryPage />} />
                 <Route path="devices" element={<DeviceManagementPage />} />
 
                 <Route element={<ProtectedRoute allowedRoles={SOC_ROLES} />}>
@@ -75,18 +66,7 @@ export default function App() {
                   <Route path="monitoring/events" element={<SecurityEventsPage />} />
                   <Route path="monitoring/alerts" element={<SecurityAlertsPage />} />
                   <Route path="logs" element={<AccessLogsPage />} />
-                  <Route
-                    path="policies"
-                    element={
-                      <ModulePlaceholderPage
-                        title="Zero Trust Access Policies"
-                        description="Manage dynamic access policies (allowed roles, permissions, minimum device trust, maximum risk score, allowed hours)."
-                        apiPrefix="/api/policies"
-                        plannedPrompt="Prompt 12"
-                        roles={SOC_ROLES}
-                      />
-                    }
-                  />
+                  <Route path="policies" element={<AccessPoliciesPage />} />
                 </Route>
 
                 <Route element={<ProtectedRoute allowedRoles={USER_DIRECTORY_ROLES} />}>

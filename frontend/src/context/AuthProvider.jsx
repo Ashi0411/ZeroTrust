@@ -1,6 +1,5 @@
 import { useCallback, useEffect, useMemo, useState } from 'react'
 import { env } from '../config/env'
-import { operator } from '../data/operator'
 import api, { setApiEventHandlers } from '../services/api'
 import {
   clearAuthTokens,
@@ -13,8 +12,8 @@ import { AuthContext } from './authContext'
 const PREVIEW_ADMIN_USER = {
   id: 'preview-soc-admin',
   email: 'soc.admin@abctech.local',
-  full_name: operator.name,
-  department: operator.unit,
+  full_name: 'Security Administrator',
+  department: 'Security Operations',
   status: 'ACTIVE',
   mfa_enabled: true,
   roles: ['Admin', 'Security Analyst'],
@@ -221,6 +220,8 @@ export default function AuthProvider({ children }) {
     [user],
   )
 
+  const hasRole = useCallback((roleName) => hasAnyRole(roleName), [hasAnyRole])
+
   const hasPermission = useCallback(
     (permissionCode) => {
       if (!permissionCode) return true
@@ -248,6 +249,7 @@ export default function AuthProvider({ children }) {
       register,
       logout,
       refreshProfile,
+      hasRole,
       hasAnyRole,
       hasPermission,
     }),
@@ -261,6 +263,7 @@ export default function AuthProvider({ children }) {
       register,
       logout,
       refreshProfile,
+      hasRole,
       hasAnyRole,
       hasPermission,
     ],

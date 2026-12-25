@@ -203,9 +203,25 @@ class FallbackSecurityMonitoringAdapter:
         )
 
 
-_default_device_trust = FallbackDeviceTrustAdapter()
-_default_risk_assessment = FallbackRiskAssessmentAdapter()
-_default_security_monitoring = FallbackSecurityMonitoringAdapter()
+_default_device_trust: DeviceTrustServiceProtocol = FallbackDeviceTrustAdapter()
+_default_risk_assessment: RiskAssessmentServiceProtocol = FallbackRiskAssessmentAdapter()
+_default_security_monitoring: SecurityMonitoringServiceProtocol = FallbackSecurityMonitoringAdapter()
+
+
+def register_integration_services(
+    *,
+    device_trust: DeviceTrustServiceProtocol | None = None,
+    risk_assessment: RiskAssessmentServiceProtocol | None = None,
+    security_monitoring: SecurityMonitoringServiceProtocol | None = None,
+) -> None:
+    """Wire real cross-branch service implementations once `feature/risk-device` merges."""
+    global _default_device_trust, _default_risk_assessment, _default_security_monitoring
+    if device_trust is not None:
+        _default_device_trust = device_trust
+    if risk_assessment is not None:
+        _default_risk_assessment = risk_assessment
+    if security_monitoring is not None:
+        _default_security_monitoring = security_monitoring
 
 
 def get_device_trust_service() -> DeviceTrustServiceProtocol:

@@ -6,6 +6,7 @@ from sqlalchemy.orm import Session
 
 from app.api.deps import AuthContext, get_current_auth_context, get_db
 from app.core.enums import AccessDecision
+from app.schemas.common import PaginatedResponse
 from app.schemas.policy import (
     AccessDecisionResponse,
     AccessRequestHistoryItem,
@@ -68,15 +69,24 @@ def request_access(
     return decision_resp
 
 
-@router.get("/requests", response_model=list[AccessRequestHistoryItem])
+@router.get("/requests", response_model=PaginatedResponse[AccessRequestHistoryItem])
 def list_access_requests(
-    limit: int = Query(default=50, ge=1, le=200),
+    page: int = Query(default=1, ge=1),
+    page_size: int = Query(default=20, ge=1, le=100),
     auth: AuthContext = Depends(get_current_auth_context),
     db: Session = Depends(get_db),
-) -> list[AccessRequestHistoryItem]:
+) -> PaginatedResponse[AccessRequestHistoryItem]:
     can_view_all = "Admin" in auth.roles or "Security Analyst" in auth.roles
-    return PolicyEngineService.list_access_requests(
+    items, total, total_pages = PolicyEngineService.list_access_requests(
         db,
         user_id=None if can_view_all else auth.user.id,
-        limit=limit,
+        page=page,
+        page_size=page_size,
+    )
+    return PaginatedResponse[AccessRequestHistoryItem](
+        items=items,
+        total=total,
+        page=page,
+        page_size=page_size,
+        total_pages=total_pages,
     )

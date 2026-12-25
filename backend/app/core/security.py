@@ -57,7 +57,7 @@ def validate_password_strength(password: str) -> None:
         raise AppException(
             code="WEAK_PASSWORD",
             message="Password does not meet security requirements.",
-            status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
+            status_code=status.HTTP_422_UNPROCESSABLE_CONTENT,
             details={"requirements": errors},
         )
 

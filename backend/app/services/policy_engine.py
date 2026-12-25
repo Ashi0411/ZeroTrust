@@ -1,11 +1,12 @@
 """Central Zero Trust Policy Engine (PDP/PEP), Protected Resources, and Dynamic Policies."""
 
 import logging
+from math import ceil
 from typing import Any
 from uuid import UUID
 
 from fastapi import status
-from sqlalchemy import select
+from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
 from app.core.enums import (
@@ -551,10 +552,17 @@ class PolicyEngineService:
         db: Session,
         *,
         user_id: UUID | None = None,
-        limit: int = 50,
-    ) -> list[AccessRequestHistoryItem]:
-        stmt = select(AccessRequest).order_by(AccessRequest.created_at.desc()).limit(limit)
+        page: int = 1,
+        page_size: int = 20,
+    ) -> tuple[list[AccessRequestHistoryItem], int, int]:
+        count_stmt = select(func.count(AccessRequest.id))
+        stmt = select(AccessRequest).order_by(AccessRequest.created_at.desc())
         if user_id is not None:
+            count_stmt = count_stmt.where(AccessRequest.user_id == user_id)
             stmt = stmt.where(AccessRequest.user_id == user_id)
-        rows = db.scalars(stmt).all()
-        return [AccessRequestHistoryItem.model_validate(r) for r in rows]
+
+        total = int(db.scalar(count_stmt) or 0)
+        total_pages = ceil(total / page_size) if total > 0 else 0
+        offset = (page - 1) * page_size
+        rows = db.scalars(stmt.offset(offset).limit(page_size)).all()
+        return [AccessRequestHistoryItem.model_validate(r) for r in rows], total, total_pages

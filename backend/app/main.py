@@ -1,7 +1,11 @@
 """ZeroTrust FastAPI application factory."""
 
+import logging
+from contextlib import asynccontextmanager
+
 from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
+from sqlalchemy import inspect
 
 from app.api.health import router as health_router
 from app.api.routers import (
@@ -21,12 +25,18 @@ from app.api.routers import (
 from app.core.config import get_settings
 from app.core.exceptions import register_exception_handlers
 from app.core.logging import configure_logging
+from app.database.session import SessionLocal, engine
 from app.middleware.request_context import RequestContextMiddleware
 from app.services.analytics_service import analytics_service
 from app.services.device_service import device_service
+from app.services.iam_service import IAMService
+from app.services.integrations import register_integration_services
 from app.services.monitoring_service import monitoring_service
+from app.services.policy_engine import PolicyEngineService
 from app.services.risk_service import risk_service
 from app.services.user_service import user_service
+
+logger = logging.getLogger("zerotrust.startup")
 
 
 def _wire_internal_services() -> None:
@@ -36,6 +46,25 @@ def _wire_internal_services() -> None:
     analytics_service.set_monitoring_service(monitoring_service)
     risk_service.set_analytics_service(analytics_service)
     risk_service.set_monitoring_service(monitoring_service)
+    register_integration_services(
+        device_trust=device_service,
+        risk_assessment=risk_service,
+        security_monitoring=monitoring_service,
+    )
+
+
+@asynccontextmanager
+async def lifespan(_app: FastAPI):
+    """Idempotently seed baseline IAM and ABC Technologies resources when schema exists."""
+    try:
+        table_names = set(inspect(engine).get_table_names())
+        if {"roles", "permissions", "role_permissions", "resources"}.issubset(table_names):
+            with SessionLocal() as db:
+                IAMService.seed_baseline_iam(db)
+                PolicyEngineService.seed_baseline_resources(db)
+    except Exception:
+        logger.debug("startup_seed_skipped_db_not_ready")
+    yield
 
 
 def create_app() -> FastAPI:
@@ -48,6 +77,7 @@ def create_app() -> FastAPI:
         version="0.1.0",
         docs_url="/docs",
         redoc_url="/redoc",
+        lifespan=lifespan,
     )
 
     application.add_middleware(RequestContextMiddleware)

@@ -17,5 +17,50 @@ services:
       timeout: 5s
       retries: 5
 
+  backend:
+    build:
+      context: ./backend
+      dockerfile: Dockerfile
+    container_name: zerotrust-backend
+    restart: unless-stopped
+    depends_on:
+      postgres:
+        condition: service_healthy
+    environment:
+      APP_NAME: ${APP_NAME:-ZeroTrust API}
+      APP_ENV: ${APP_ENV:-development}
+      DEBUG: ${DEBUG:-false}
+      API_PREFIX: /api
+      DATABASE_URL: postgresql+psycopg://${POSTGRES_USER:-zerotrust}:${POSTGRES_PASSWORD:-zerotrust_dev_change_me}@postgres:5432/${POSTGRES_DB:-zerotrust}
+      CORS_ORIGINS: ${CORS_ORIGINS:-http://localhost:5173,http://127.0.0.1:5173,http://localhost:80}
+      JWT_SECRET_KEY: ${JWT_SECRET_KEY:-dev_only_replace_with_32_byte_random_secret}
+      JWT_ALGORITHM: ${JWT_ALGORITHM:-HS256}
+      MFA_ENCRYPTION_KEY: ${MFA_ENCRYPTION_KEY:-dev_only_replace_with_fernet_key}
+    ports:
+      - "${BACKEND_PORT:-8000}:8000"
+    command: >
+      sh -c "alembic upgrade head && uvicorn app.main:app --host 0.0.0.0 --port 8000"
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8000/health', timeout=3)"]
+      interval: 10s
+      timeout: 5s
+      start_period: 15s
+      retries: 5
+
+  frontend:
+    build:
+      context: ./frontend
+      dockerfile: Dockerfile
+      args:
+        VITE_API_BASE_URL: /api
+        VITE_USE_API: ${VITE_USE_API:-true}
+    container_name: zerotrust-frontend
+    restart: unless-stopped
+    depends_on:
+      backend:
+        condition: service_healthy
+    ports:
+      - "${FRONTEND_PORT:-5173}:80"
+
 volumes:
   zerotrust_pgdata:

@@ -519,16 +519,20 @@ class PolicyEngineService:
         monitoring_service.record_access_decision(
             db,
             {
-                "access_request_id": str(record.id),
-                "user_id": str(user_id),
-                "device_id": str(record.device_id) if record.device_id else None,
-                "resource_id": str(resource.id),
-                "resource_code": resource.code,
+                "event_type": "ACCESS_DECISION",
+                "user_id": user_id,
+                "device_id": record.device_id,
+                "resource_id": resource.id,
                 "decision": decision.value,
-                "risk_score": record.risk_score,
-                "risk_level": record.risk_level.value if record.risk_level else None,
-                "step_up_verified": step_up_verified,
-                "reasons": reasons,
+                "summary": f"PDP {decision.value} for {resource.name}",
+                "details": {
+                    "access_request_id": str(record.id),
+                    "resource_code": resource.code,
+                    "risk_score": record.risk_score,
+                    "risk_level": record.risk_level.value if record.risk_level else None,
+                    "step_up_verified": step_up_verified,
+                    "reasons": reasons,
+                },
             },
         )
 

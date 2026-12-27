@@ -24,6 +24,7 @@ from app.models.mfa import MFAMethod
 from app.models.monitoring import AuditLog, SecurityEvent
 from app.models.policy import AccessPolicy, Resource
 from app.models.user import User
+from app.services.device_service import build_simulated_posture
 from app.services.iam_service import IAMService
 from app.services.policy_engine import PolicyEngineService
 from app.services.risk_service import risk_service
@@ -244,6 +245,7 @@ def test_access_requests_filtering_and_enriched_display_fields(phase02_env) -> N
         assert device and proj and hr
         device.trust_status = DeviceTrustStatus.TRUSTED
         device.trust_score = 95
+        device.posture_snapshot = build_simulated_posture(DeviceTrustStatus.TRUSTED)
         db.commit()
         proj_id = str(proj.id)
         hr_id = str(hr.id)

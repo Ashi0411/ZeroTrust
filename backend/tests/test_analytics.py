@@ -223,8 +223,7 @@ def test_activity_rules_risk_engine_linkage_profile_and_trends(uba_env) -> None:
     )
     assert sens_resp.status_code == 201
     assert any(
-        a["anomaly_type"] == "NEW_DEVICE_SENSITIVE_ACCESS"
-        for a in sens_resp.json()["anomalies_triggered"]
+        a["anomaly_type"] == "NEW_DEVICE_SENSITIVE_ACCESS" for a in sens_resp.json()["anomalies_triggered"]
     )
 
     # 2. Rapid burst (9 more -> 10 total in 10 min) -> triggers ABNORMAL_ACCESS_FREQUENCY
@@ -262,9 +261,7 @@ def test_activity_rules_risk_engine_linkage_profile_and_trends(uba_env) -> None:
         },
     )
     assert risk_resp.status_code == 201
-    abnormal_factor = next(
-        f for f in risk_resp.json()["factors"] if f["id"] == "abnormal_activity"
-    )
+    abnormal_factor = next(f for f in risk_resp.json()["factors"] if f["id"] == "abnormal_activity")
     assert abnormal_factor["triggered"] is True
     assert abnormal_factor["contribution"] == 15
 

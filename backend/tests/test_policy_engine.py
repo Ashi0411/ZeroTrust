@@ -44,7 +44,7 @@ class StubDeviceTrust:
         if self.fail:
             raise RuntimeError("Device trust service down")
         return DeviceTrustResult(
-            device_id=uuid4(),
+            device_id=None,
             trust_status=self.trust_status,
             trust_score=95 if self.trust_status == DeviceTrustStatus.TRUSTED else 30,
             is_simulated_posture=True,

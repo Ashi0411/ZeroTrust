@@ -19,9 +19,7 @@ from app.database.base import Base, PortableJSON, UUIDPrimaryKeyMixin, utc_now
 
 class Device(Base, UUIDPrimaryKeyMixin):
     __tablename__ = "devices"
-    __table_args__ = (
-        UniqueConstraint("user_id", "client_device_uuid", name="uq_devices_user_client_uuid"),
-    )
+    __table_args__ = (UniqueConstraint("user_id", "client_device_uuid", name="uq_devices_user_client_uuid"),)
 
     user_id: Mapped[uuid.UUID] = mapped_column(
         Uuid(as_uuid=True),

@@ -1,7 +1,8 @@
-"""Multi-Factor Authentication (TOTP MFA & Step-Up MFA) service."""
+"""Multi-Factor Authentication (TOTP MFA & Step-Up MFA) service with live telemetry."""
 
 import logging
 from datetime import UTC, datetime, timedelta
+from typing import Any
 from uuid import UUID
 
 import pyotp
@@ -10,7 +11,7 @@ from sqlalchemy import delete, func, select
 from sqlalchemy.orm import Session
 
 from app.core.config import get_settings
-from app.core.enums import UserStatus
+from app.core.enums import AlertSource, UserStatus
 from app.core.exceptions import AppException
 from app.core.security import (
     auth_rate_limiter,
@@ -27,6 +28,7 @@ from app.core.security import (
 )
 from app.database.base import utc_now
 from app.models.auth import UserSession
+from app.models.device import Device
 from app.models.mfa import MFAMethod, RecoveryCode
 from app.models.user import User
 from app.schemas.auth import LoginResponse
@@ -116,6 +118,180 @@ def _consume_recovery_code(db: Session, user_id: UUID, raw_code: str, *, now: da
 class MFAService:
     """TOTP MFA, recovery codes, and Step-Up MFA workflows."""
 
+    _device_service: Any = None
+    _analytics_service: Any = None
+    _monitoring_service: Any = None
+
+    @classmethod
+    def configure_services(
+        cls,
+        *,
+        device_service: Any = None,
+        analytics_service: Any = None,
+        monitoring_service: Any = None,
+    ) -> None:
+        """Wire in-process Device Trust, UBA, and Security Monitoring services."""
+        if device_service is not None:
+            cls._device_service = device_service
+        if analytics_service is not None:
+            cls._analytics_service = analytics_service
+        if monitoring_service is not None:
+            cls._monitoring_service = monitoring_service
+
+    @classmethod
+    def _resolve_valid_device_id(
+        cls,
+        db: Session,
+        *,
+        user_id: UUID,
+        raw_device: str | None,
+        ip_address: str | None = None,
+        user_agent: str | None = None,
+    ) -> UUID | None:
+        """Ensure `sessions.device_id` always references an existing `devices.id` row."""
+        if not raw_device:
+            return None
+        try:
+            candidate_uuid = UUID(raw_device)
+            existing = db.get(Device, candidate_uuid)
+            if existing is not None and existing.user_id == user_id:
+                return existing.id
+        except ValueError:
+            pass
+
+        if cls._device_service is None:
+            return None
+        try:
+            result = cls._device_service.get_device_trust(
+                db,
+                user_id,
+                raw_device,
+                ip_address=ip_address,
+                user_agent=user_agent,
+                auto_record_unknown=True,
+            )
+            return result.device_id
+        except TypeError:
+            result = cls._device_service.get_device_trust(db, user_id, raw_device)
+            return result.device_id
+        except Exception:
+            logger.warning("mfa_device_resolution_failed", exc_info=False)
+            return None
+
+    @classmethod
+    def _emit_login_attempt(
+        cls,
+        db: Session,
+        *,
+        user_id: UUID | None,
+        email_attempted: str,
+        device_id: UUID | None,
+        success: bool,
+        failure_reason: str | None,
+        ip_address: str | None,
+        user_agent: str | None,
+    ) -> None:
+        if cls._analytics_service is None:
+            return
+        try:
+            cls._analytics_service.record_login_attempt(
+                db,
+                user_id=user_id,
+                email_attempted=email_attempted,
+                device_id=device_id,
+                success=success,
+                failure_reason=failure_reason,
+                ip_address=ip_address,
+                user_agent=user_agent,
+            )
+        except Exception:
+            logger.warning("mfa_login_telemetry_failed", exc_info=False)
+
+    @classmethod
+    def _emit_user_activity(
+        cls,
+        db: Session,
+        *,
+        user_id: UUID,
+        device_id: UUID | None,
+        action: str,
+        outcome: str,
+        ip_address: str | None = None,
+        metadata: dict[str, Any] | None = None,
+    ) -> None:
+        if cls._analytics_service is None:
+            return
+        try:
+            cls._analytics_service.record_user_activity(
+                db,
+                user_id=user_id,
+                device_id=device_id,
+                action=action,
+                resource_code="mfa",
+                outcome=outcome,
+                ip_address=ip_address,
+                metadata=metadata or {},
+            )
+        except Exception:
+            logger.warning("mfa_activity_telemetry_failed", exc_info=False)
+
+    @classmethod
+    def _emit_security_event(
+        cls,
+        db: Session,
+        *,
+        event_type: str,
+        severity: str,
+        summary: str,
+        user_id: UUID | None = None,
+        device_id: UUID | None = None,
+        details: dict[str, Any] | None = None,
+    ) -> None:
+        if cls._monitoring_service is None:
+            return
+        try:
+            cls._monitoring_service.record_access_decision(
+                db,
+                {
+                    "event_type": event_type,
+                    "source": AlertSource.AUTH.value,
+                    "severity": severity,
+                    "user_id": user_id,
+                    "device_id": device_id,
+                    "summary": summary,
+                    "details": details or {},
+                },
+            )
+        except Exception:
+            logger.warning("mfa_security_event_failed", exc_info=False)
+
+    @classmethod
+    def _emit_audit_log(
+        cls,
+        db: Session,
+        *,
+        actor_id: UUID | None,
+        action: str,
+        target_type: str,
+        target_id: str | None,
+        metadata: dict[str, Any] | None = None,
+        alert_source: AlertSource | None = None,
+    ) -> None:
+        if cls._monitoring_service is None:
+            return
+        try:
+            cls._monitoring_service.record_audit_log(
+                db,
+                actor_id=actor_id,
+                action=action,
+                target_type=target_type,
+                target_id=target_id,
+                metadata=metadata,
+                alert_source=alert_source,
+            )
+        except Exception:
+            logger.warning("mfa_audit_log_failed", exc_info=False)
+
     @staticmethod
     def _get_totp_method(db: Session, user_id: UUID) -> MFAMethod | None:
         return db.scalar(
@@ -186,7 +362,18 @@ class MFAService:
             )
 
         now = utc_now()
-        _verify_totp_with_replay_guard(method, otp_code, now=now)
+        try:
+            _verify_totp_with_replay_guard(method, otp_code, now=now)
+        except AppException as exc:
+            cls._emit_security_event(
+                db,
+                event_type="MFA_SETUP_FAILED",
+                severity="MEDIUM",
+                summary=f"MFA setup verification failed for '{user.email}'.",
+                user_id=user.id,
+                details={"reason": exc.code},
+            )
+            raise
 
         method.is_enabled = True
         method.verified_at = now
@@ -205,6 +392,22 @@ class MFAService:
             )
 
         db.commit()
+
+        cls._emit_audit_log(
+            db,
+            actor_id=user.id,
+            action="mfa_enabled",
+            target_type="user",
+            target_id=str(user.id),
+            metadata={"method_type": "TOTP"},
+        )
+        cls._emit_user_activity(
+            db,
+            user_id=user.id,
+            device_id=None,
+            action="mfa_enabled",
+            outcome="SUCCESS",
+        )
         logger.info("mfa_enabled", extra={"extra_fields": {"user_id": str(user.id)}})
 
         return MFAVerifySetupResponse(
@@ -223,6 +426,7 @@ class MFAService:
         *,
         ip_address: str | None = None,
         user_agent: str | None = None,
+        header_device_id: str | None = None,
     ) -> LoginResponse:
         token_payload = decode_token(payload.mfa_token, expected_type="mfa_pending")
         try:
@@ -252,28 +456,56 @@ class MFAService:
                 status_code=status.HTTP_400_BAD_REQUEST,
             )
 
+        raw_device = token_payload.get("device_id") or header_device_id
+        resolved_device_id = cls._resolve_valid_device_id(
+            db,
+            user_id=user.id,
+            raw_device=raw_device,
+            ip_address=ip_address,
+            user_agent=user_agent,
+        )
+
         now = utc_now()
-        if payload.otp_code:
-            _verify_totp_with_replay_guard(method, payload.otp_code, now=now)
-            method.last_used_at = now
-        elif payload.recovery_code:
-            _consume_recovery_code(db, user.id, payload.recovery_code, now=now)
-        else:
-            raise AppException(
-                code="MFA_CODE_REQUIRED",
-                message="Provide either an otp_code or a recovery_code.",
-                status_code=status.HTTP_422_UNPROCESSABLE_CONTENT,
+        try:
+            if payload.otp_code:
+                _verify_totp_with_replay_guard(method, payload.otp_code, now=now)
+                method.last_used_at = now
+            elif payload.recovery_code:
+                _consume_recovery_code(db, user.id, payload.recovery_code, now=now)
+            else:
+                raise AppException(
+                    code="MFA_CODE_REQUIRED",
+                    message="Provide either an otp_code or a recovery_code.",
+                    status_code=status.HTTP_422_UNPROCESSABLE_CONTENT,
+                )
+        except AppException as exc:
+            cls._emit_login_attempt(
+                db,
+                user_id=user.id,
+                email_attempted=user.email,
+                device_id=resolved_device_id,
+                success=False,
+                failure_reason=exc.code,
+                ip_address=ip_address,
+                user_agent=user_agent,
             )
+            cls._emit_security_event(
+                db,
+                event_type="MFA_LOGIN_FAILED",
+                severity="HIGH",
+                summary=f"MFA login verification failed for '{user.email}' ({exc.code}).",
+                user_id=user.id,
+                device_id=resolved_device_id,
+                details={"reason": exc.code, "ip_address": ip_address},
+            )
+            raise
 
         settings = get_settings()
-        raw_device = token_payload.get("device_id")
-        device_uuid = UUID(raw_device) if raw_device else None
-
         user.last_login_at = now
         raw_refresh_token = generate_refresh_token()
         session = UserSession(
             user_id=user.id,
-            device_id=device_uuid,
+            device_id=resolved_device_id,
             refresh_token_hash=hash_opaque_token(raw_refresh_token),
             mfa_verified=True,
             ip_address=ip_address,
@@ -284,6 +516,33 @@ class MFAService:
         db.commit()
         db.refresh(session)
         db.refresh(user)
+
+        cls._emit_login_attempt(
+            db,
+            user_id=user.id,
+            email_attempted=user.email,
+            device_id=resolved_device_id,
+            success=True,
+            failure_reason=None,
+            ip_address=ip_address,
+            user_agent=user_agent,
+        )
+        cls._emit_user_activity(
+            db,
+            user_id=user.id,
+            device_id=resolved_device_id,
+            action="mfa_login_verified",
+            outcome="ALLOW",
+            ip_address=ip_address,
+            metadata={"session_id": str(session.id)},
+        )
+        cls._emit_audit_log(
+            db,
+            actor_id=user.id,
+            action="mfa_login_verified",
+            target_type="session",
+            target_id=str(session.id),
+        )
 
         roles = AuthService.get_user_roles(db, user.id)
         access_token, expires_in = create_access_token(
@@ -327,7 +586,25 @@ class MFAService:
             )
 
         now = utc_now()
-        _verify_totp_with_replay_guard(method, payload.otp_code, now=now)
+        try:
+            _verify_totp_with_replay_guard(method, payload.otp_code, now=now)
+        except AppException as exc:
+            cls._emit_security_event(
+                db,
+                event_type="MFA_STEP_UP_FAILED",
+                severity="HIGH",
+                summary=f"Step-Up MFA verification failed for '{user.email}' ({exc.code}).",
+                user_id=user.id,
+                device_id=session.device_id,
+                details={
+                    "reason": exc.code,
+                    "access_request_id": str(payload.access_request_id)
+                    if payload.access_request_id
+                    else None,
+                },
+            )
+            raise
+
         method.last_used_at = now
         session.mfa_verified = True
         db.commit()
@@ -336,6 +613,25 @@ class MFAService:
             user_id=user.id,
             session_id=session.id,
             access_request_id=payload.access_request_id,
+        )
+
+        cls._emit_user_activity(
+            db,
+            user_id=user.id,
+            device_id=session.device_id,
+            action="mfa_step_up_verified",
+            outcome="ALLOW",
+            ip_address=session.ip_address,
+            metadata={
+                "access_request_id": str(payload.access_request_id) if payload.access_request_id else None
+            },
+        )
+        cls._emit_audit_log(
+            db,
+            actor_id=user.id,
+            action="mfa_step_up_verified",
+            target_type="access_request",
+            target_id=str(payload.access_request_id) if payload.access_request_id else str(session.id),
         )
 
         logger.info(
@@ -395,6 +691,22 @@ class MFAService:
         db.execute(delete(RecoveryCode).where(RecoveryCode.user_id == user.id))
         db.commit()
 
+        cls._emit_audit_log(
+            db,
+            actor_id=user.id,
+            action="mfa_disabled",
+            target_type="user",
+            target_id=str(user.id),
+            metadata={"severity": "HIGH", "summary": f"MFA disabled for '{user.email}'."},
+            alert_source=AlertSource.AUTH,
+        )
+        cls._emit_user_activity(
+            db,
+            user_id=user.id,
+            device_id=None,
+            action="mfa_disabled",
+            outcome="SUCCESS",
+        )
         logger.info("mfa_disabled", extra={"extra_fields": {"user_id": str(user.id)}})
 
     @classmethod

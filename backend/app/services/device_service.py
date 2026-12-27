@@ -59,9 +59,7 @@ def _check(check_id: str, label: str, check_status: str, detail: str) -> dict[st
     return {"id": check_id, "label": label, "status": check_status, "detail": detail}
 
 
-def build_simulated_posture(
-    trust_status: DeviceTrustStatus, *, summary: str | None = None
-) -> dict[str, Any]:
+def build_simulated_posture(trust_status: DeviceTrustStatus, *, summary: str | None = None) -> dict[str, Any]:
     """Build an explicitly flagged simulated posture snapshot matching device trust state."""
     evaluated_at = utc_now().isoformat()
 
@@ -503,9 +501,7 @@ class DeviceTrustService:
         base = self._to_device_response(device, owner)
         return DeviceDetailResponse(
             **base.model_dump(),
-            verification_history=[
-                DeviceVerificationHistoryItem.model_validate(row) for row in history_rows
-            ],
+            verification_history=[DeviceVerificationHistoryItem.model_validate(row) for row in history_rows],
         )
 
     def _transition_trust_status(

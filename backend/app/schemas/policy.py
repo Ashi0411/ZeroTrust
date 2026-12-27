@@ -106,9 +106,14 @@ class AccessRequestHistoryItem(BaseModel):
 
     id: UUID
     user_id: UUID
+    user_email: str | None = None
+    user_name: str | None = None
     session_id: UUID | None = None
     device_id: UUID | None = None
+    device_name: str | None = None
     resource_id: UUID
+    resource_name: str | None = None
+    resource_code: str | None = None
     decision: AccessDecision
     risk_score: int | None = None
     risk_level: RiskLevel | None = None

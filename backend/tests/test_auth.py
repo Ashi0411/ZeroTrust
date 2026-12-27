@@ -20,6 +20,7 @@ from app.database.base import Base
 from app.database.session import get_db
 from app.main import app
 from app.models.auth import UserSession
+from app.models.device import Device
 from app.models.user import User
 
 STRONG_PASSWORD = "ZeroTrust!2026User"
@@ -123,8 +124,10 @@ def test_login_success_stores_hashed_refresh_token_and_device_id(db_and_client) 
 
     with SessionFactory() as db:
         session = db.scalar(select(UserSession))
+        device = db.scalar(select(Device).where(Device.client_device_uuid == device_uuid))
         assert session is not None
-        assert str(session.device_id) == device_uuid
+        assert device is not None
+        assert session.device_id == device.id
         assert session.refresh_token_hash == hash_opaque_token(body["refresh_token"])
         assert session.refresh_token_hash != body["refresh_token"]
 

@@ -317,8 +317,7 @@ class RiskAssessmentService:
 
         # 1. Unknown / untrusted device (25)
         unknown_triggered = (
-            device_result.device_id is None
-            or device_result.trust_status != DeviceTrustStatus.TRUSTED
+            device_result.device_id is None or device_result.trust_status != DeviceTrustStatus.TRUSTED
         )
         unknown_detail = (
             f"Device trust status is {device_result.trust_status.value} "
@@ -339,9 +338,7 @@ class RiskAssessmentService:
 
         # 2. Unusual location / IP subnet (20)
         exclude_id = (
-            device.id
-            if device is not None and device.trust_status != DeviceTrustStatus.TRUSTED
-            else None
+            device.id if device is not None and device.trust_status != DeviceTrustStatus.TRUSTED else None
         )
         unusual_loc, loc_detail = self._is_unusual_location(
             db,
@@ -368,8 +365,7 @@ class RiskAssessmentService:
         failed_attempts = max(int(user.failed_login_attempts or 0), history_failures)
         failed_triggered = failed_attempts >= FAILED_LOGIN_THRESHOLD
         failed_detail = (
-            f"{failed_attempts} failed login attempts recorded "
-            f"(threshold >= {FAILED_LOGIN_THRESHOLD})."
+            f"{failed_attempts} failed login attempts recorded (threshold >= {FAILED_LOGIN_THRESHOLD})."
             if failed_triggered
             else (
                 f"{failed_attempts} failed login attempt(s) recorded "
@@ -526,9 +522,7 @@ class RiskAssessmentService:
     # ------------------------------------------------------------------
 
     @staticmethod
-    def _hydrate_responses(
-        db: Session, assessments: list[RiskAssessment]
-    ) -> list[RiskAssessmentResponse]:
+    def _hydrate_responses(db: Session, assessments: list[RiskAssessment]) -> list[RiskAssessmentResponse]:
         if not assessments:
             return []
         user_ids = {a.user_id for a in assessments}
@@ -672,9 +666,7 @@ class RiskAssessmentService:
 
         if search and search.strip():
             pattern = f"%{search.strip()}%"
-            user_subq = select(User.id).where(
-                or_(User.email.ilike(pattern), User.full_name.ilike(pattern))
-            )
+            user_subq = select(User.id).where(or_(User.email.ilike(pattern), User.full_name.ilike(pattern)))
             device_subq = select(Device.id).where(Device.name.ilike(pattern))
             stmt = stmt.where(
                 or_(
@@ -805,9 +797,7 @@ class RiskAssessmentService:
             total_pages=total_pages,
         )
 
-    def acknowledge_risk_alert(
-        self, db: Session, *, alert_id: UUID, actor_id: UUID
-    ) -> RiskAlertResponse:
+    def acknowledge_risk_alert(self, db: Session, *, alert_id: UUID, actor_id: UUID) -> RiskAlertResponse:
         alert = db.scalar(
             select(SecurityAlert).where(
                 SecurityAlert.id == alert_id,

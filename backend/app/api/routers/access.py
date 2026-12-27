@@ -1,5 +1,7 @@
 """Central Zero Trust Policy Decision Point (PDP) API endpoints."""
 
+from uuid import UUID
+
 from fastapi import APIRouter, Depends, Query, Request, status
 from fastapi.responses import JSONResponse
 from sqlalchemy.orm import Session
@@ -71,6 +73,9 @@ def request_access(
 
 @router.get("/requests", response_model=PaginatedResponse[AccessRequestHistoryItem])
 def list_access_requests(
+    search: str | None = Query(default=None, max_length=150),
+    decision: AccessDecision | None = Query(default=None),
+    resource_id: UUID | None = Query(default=None),
     page: int = Query(default=1, ge=1),
     page_size: int = Query(default=20, ge=1, le=100),
     auth: AuthContext = Depends(get_current_auth_context),
@@ -80,6 +85,9 @@ def list_access_requests(
     items, total, total_pages = PolicyEngineService.list_access_requests(
         db,
         user_id=None if can_view_all else auth.user.id,
+        search=search,
+        decision=decision,
+        resource_id=resource_id,
         page=page,
         page_size=page_size,
     )

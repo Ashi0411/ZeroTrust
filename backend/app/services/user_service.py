@@ -208,9 +208,7 @@ class UserManagementService:
 
         if search and search.strip():
             pattern = f"%{search.strip()}%"
-            base_stmt = base_stmt.where(
-                or_(User.email.ilike(pattern), User.full_name.ilike(pattern))
-            )
+            base_stmt = base_stmt.where(or_(User.email.ilike(pattern), User.full_name.ilike(pattern)))
 
         if department and department.strip():
             base_stmt = base_stmt.where(func.lower(User.department) == department.strip().lower())
@@ -236,9 +234,7 @@ class UserManagementService:
         offset = (page - 1) * page_size
 
         users = list(
-            db.scalars(
-                base_stmt.order_by(order_expr, asc(User.id)).offset(offset).limit(page_size)
-            ).all()
+            db.scalars(base_stmt.order_by(order_expr, asc(User.id)).offset(offset).limit(page_size)).all()
         )
         roles_map = self._load_roles_by_user_ids(db, [u.id for u in users])
         items = [self._to_user_response(u, roles_map.get(u.id, [])) for u in users]

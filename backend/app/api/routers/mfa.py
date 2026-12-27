@@ -55,6 +55,7 @@ def mfa_verify_login(
         payload,
         ip_address=_client_ip(request),
         user_agent=request.headers.get("User-Agent"),
+        header_device_id=request.headers.get("X-Device-Id"),
     )
 
 

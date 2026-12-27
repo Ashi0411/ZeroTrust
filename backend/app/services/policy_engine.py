@@ -6,7 +6,7 @@ from typing import Any
 from uuid import UUID
 
 from fastapi import status
-from sqlalchemy import func, select
+from sqlalchemy import func, or_, select
 from sqlalchemy.orm import Session
 
 from app.core.enums import (
@@ -19,7 +19,9 @@ from app.core.enums import (
 from app.core.exceptions import AppException
 from app.core.security import decode_token
 from app.database.base import utc_now
+from app.models.device import Device
 from app.models.policy import AccessPolicy, AccessRequest, Resource
+from app.models.user import User
 from app.schemas.policy import (
     AccessDecisionResponse,
     AccessRequestHistoryItem,
@@ -556,17 +558,73 @@ class PolicyEngineService:
         db: Session,
         *,
         user_id: UUID | None = None,
+        search: str | None = None,
+        decision: AccessDecision | None = None,
+        resource_id: UUID | None = None,
         page: int = 1,
         page_size: int = 20,
     ) -> tuple[list[AccessRequestHistoryItem], int, int]:
-        count_stmt = select(func.count(AccessRequest.id))
-        stmt = select(AccessRequest).order_by(AccessRequest.created_at.desc())
-        if user_id is not None:
-            count_stmt = count_stmt.where(AccessRequest.user_id == user_id)
-            stmt = stmt.where(AccessRequest.user_id == user_id)
+        base_stmt = (
+            select(
+                AccessRequest,
+                User.email.label("user_email"),
+                User.full_name.label("user_name"),
+                Device.name.label("device_name"),
+                Resource.name.label("resource_name"),
+                Resource.code.label("resource_code"),
+            )
+            .join(User, AccessRequest.user_id == User.id)
+            .join(Resource, AccessRequest.resource_id == Resource.id)
+            .outerjoin(Device, AccessRequest.device_id == Device.id)
+        )
 
+        if user_id is not None:
+            base_stmt = base_stmt.where(AccessRequest.user_id == user_id)
+        if decision is not None:
+            base_stmt = base_stmt.where(AccessRequest.decision == decision)
+        if resource_id is not None:
+            base_stmt = base_stmt.where(AccessRequest.resource_id == resource_id)
+        if search and search.strip():
+            term = f"%{search.strip()}%"
+            base_stmt = base_stmt.where(
+                or_(
+                    User.email.ilike(term),
+                    User.full_name.ilike(term),
+                    Resource.name.ilike(term),
+                    Resource.code.ilike(term),
+                    Device.name.ilike(term),
+                )
+            )
+
+        count_stmt = select(func.count()).select_from(base_stmt.subquery())
         total = int(db.scalar(count_stmt) or 0)
         total_pages = ceil(total / page_size) if total > 0 else 0
         offset = (page - 1) * page_size
-        rows = db.scalars(stmt.offset(offset).limit(page_size)).all()
-        return [AccessRequestHistoryItem.model_validate(r) for r in rows], total, total_pages
+
+        rows = db.execute(
+            base_stmt.order_by(AccessRequest.created_at.desc()).offset(offset).limit(page_size)
+        ).all()
+
+        items = [
+            AccessRequestHistoryItem(
+                id=req.id,
+                user_id=req.user_id,
+                user_email=user_email,
+                user_name=user_name,
+                session_id=req.session_id,
+                device_id=req.device_id,
+                device_name=device_name,
+                resource_id=req.resource_id,
+                resource_name=resource_name,
+                resource_code=resource_code,
+                decision=req.decision,
+                risk_score=req.risk_score,
+                risk_level=req.risk_level,
+                reasons=req.reasons,
+                evaluated_policy_ids=req.evaluated_policy_ids,
+                step_up_verified=req.step_up_verified,
+                created_at=req.created_at,
+            )
+            for req, user_email, user_name, device_name, resource_name, resource_code in rows
+        ]
+        return items, total, total_pages

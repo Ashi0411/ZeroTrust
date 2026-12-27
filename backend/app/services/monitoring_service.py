@@ -145,9 +145,7 @@ class SecurityMonitoringService:
         db.flush()
 
         audit_action = (
-            f"pdp_decision_{decision.value.lower()}"
-            if decision is not None
-            else event_type.lower()
+            f"pdp_decision_{decision.value.lower()}" if decision is not None else event_type.lower()
         )
         audit = AuditLog(
             actor_user_id=actor_id or user_id,
@@ -261,9 +259,7 @@ class SecurityMonitoringService:
         )
 
     @staticmethod
-    def _to_audit_response(
-        row: AuditLog, actor: MonitoringUserSummary | None = None
-    ) -> AuditLogResponse:
+    def _to_audit_response(row: AuditLog, actor: MonitoringUserSummary | None = None) -> AuditLogResponse:
         return AuditLogResponse(
             id=row.id,
             actor_user_id=row.actor_user_id,

@@ -4,8 +4,8 @@ import { Link } from 'react-router-dom'
 import Panel from '../components/ui/Panel'
 import { ErrorState, LoadingState } from '../components/ui/StateFeedback'
 import StatusBadge from '../components/ui/StatusBadge'
+import { USER_DEPARTMENTS } from '../config/constants'
 import { env } from '../config/env'
-import { USER_DEPARTMENTS } from '../data/usersFallback'
 import { useAuth } from '../hooks/useAuth'
 import { useToast } from '../hooks/useToast'
 import { getMyProfile, updateMyProfile } from '../services/userService'
@@ -59,9 +59,7 @@ export default function ProfilePage() {
         department: department || null,
       })
       setProfile(updated)
-      if (env.useApi) {
-        await refreshProfile().catch(() => {})
-      }
+      await refreshProfile().catch(() => {})
       notify({
         tone: 'success',
         title: 'Profile updated',

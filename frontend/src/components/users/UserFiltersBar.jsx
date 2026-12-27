@@ -1,5 +1,5 @@
 import { ArrowUpDown, Filter, RotateCcw, Search, ShieldCheck, X } from 'lucide-react'
-import { USER_DEPARTMENTS, USER_STATUSES } from '../../data/usersFallback'
+import { USER_DEPARTMENTS, USER_STATUSES } from '../../config/constants'
 import SegmentedControl from '../ui/SegmentedControl'
 
 const statusOptions = [

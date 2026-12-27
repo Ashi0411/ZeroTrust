@@ -32,7 +32,7 @@ services:
       DEBUG: ${DEBUG:-false}
       API_PREFIX: /api
       DATABASE_URL: postgresql+psycopg://${POSTGRES_USER:-zerotrust}:${POSTGRES_PASSWORD:-zerotrust_dev_change_me}@postgres:5432/${POSTGRES_DB:-zerotrust}
-      CORS_ORIGINS: ${CORS_ORIGINS:-http://localhost:5173,http://127.0.0.1:5173,http://localhost:80}
+      CORS_ORIGINS: ${CORS_ORIGINS:-http://localhost:5173,http://127.0.0.1:5173,http://localhost,http://127.0.0.1,http://localhost:80}
       JWT_SECRET_KEY: ${JWT_SECRET_KEY:-dev_only_replace_with_32_byte_random_secret}
       JWT_ALGORITHM: ${JWT_ALGORITHM:-HS256}
       MFA_ENCRYPTION_KEY: ${MFA_ENCRYPTION_KEY:-dev_only_replace_with_fernet_key}

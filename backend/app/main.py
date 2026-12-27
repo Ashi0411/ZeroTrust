@@ -28,9 +28,11 @@ from app.core.logging import configure_logging
 from app.database.session import SessionLocal, engine
 from app.middleware.request_context import RequestContextMiddleware
 from app.services.analytics_service import analytics_service
+from app.services.auth_service import AuthService
 from app.services.device_service import device_service
 from app.services.iam_service import IAMService
 from app.services.integrations import register_integration_services
+from app.services.mfa_service import MFAService
 from app.services.monitoring_service import monitoring_service
 from app.services.policy_engine import PolicyEngineService
 from app.services.risk_service import risk_service
@@ -50,6 +52,16 @@ def _wire_internal_services() -> None:
         device_trust=device_service,
         risk_assessment=risk_service,
         security_monitoring=monitoring_service,
+    )
+    AuthService.configure_services(
+        device_service=device_service,
+        analytics_service=analytics_service,
+        monitoring_service=monitoring_service,
+    )
+    MFAService.configure_services(
+        device_service=device_service,
+        analytics_service=analytics_service,
+        monitoring_service=monitoring_service,
     )
 
 

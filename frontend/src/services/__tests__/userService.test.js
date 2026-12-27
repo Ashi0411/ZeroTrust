@@ -1,4 +1,5 @@
-import { beforeEach, describe, expect, it } from 'vitest'
+import { afterEach, describe, expect, it, vi } from 'vitest'
+import api from '../api'
 import {
   activateUser,
   assignRoleToUser,
@@ -6,75 +7,90 @@ import {
   deactivateUser,
   deleteUser,
   getMyProfile,
-  getUserById,
-  getUserSummaryCounts,
   listUsers,
   removeRoleFromUser,
-  resetFallbackUsersStore,
   updateMyProfile,
-  updateUser,
 } from '../userService'
 
-describe('User Management service (CRUD, search/filter/sort/pagination, roles, profile)', () => {
-  beforeEach(() => {
-    resetFallbackUsersStore()
+describe('User Management live API service contracts', () => {
+  afterEach(() => {
+    vi.restoreAllMocks()
   })
 
-  it('computes accurate summary counts and supports search, filter, sort, and pagination', async () => {
-    const counts = await getUserSummaryCounts()
-    expect(counts.total).toBe(10)
-    expect(counts.active).toBe(7)
-    expect(counts.inactive).toBe(2)
-    expect(counts.suspended).toBe(1)
-
-    const searched = await listUsers({ search: 'mira' })
-    expect(searched.total).toBe(1)
-    expect(searched.items[0].email).toBe('mira.chen@abctech.com')
-
-    const filtered = await listUsers({ role: 'Manager', status: 'ACTIVE' })
-    expect(filtered.total).toBe(2)
-
-    const paged = await listUsers({ sortBy: 'full_name', sortOrder: 'asc', page: 1, pageSize: 4 })
-    expect(paged.items.length).toBe(4)
-    expect(paged.total_pages).toBe(3)
-    expect(paged.items[0].full_name).toBe('Alice Admin')
-  })
-
-  it('supports full Admin CRUD, activate/deactivate, IAM role assignment, and self-service profile', async () => {
-    const created = await createUser({
-      email: 'new.user@abctech.com',
-      password: 'StrongPassword!2026',
-      fullName: 'New User',
-      department: 'IT',
-      roleIds: ['role-employee'],
+  it('passes search, role, department, status, sort, and pagination params to /users', async () => {
+    const getSpy = vi.spyOn(api, 'get').mockResolvedValueOnce({
+      data: { items: [], total: 0, page: 1, page_size: 8, total_pages: 0 },
     })
-    expect(created.email).toBe('new.user@abctech.com')
-    expect(created.roles.map((r) => r.name)).toEqual(['Employee'])
 
-    const fetched = await getUserById(created.id)
-    expect(fetched.full_name).toBe('New User')
+    await listUsers({
+      search: 'alice',
+      role: 'Admin',
+      department: 'Security',
+      status: 'ACTIVE',
+      sortBy: 'email',
+      sortOrder: 'asc',
+      page: 2,
+      pageSize: 10,
+    })
 
-    const updated = await updateUser(created.id, { fullName: 'Updated User', department: 'Security' })
-    expect(updated.full_name).toBe('Updated User')
-    expect(updated.department).toBe('Security')
+    expect(getSpy).toHaveBeenCalledWith('/users', {
+      params: {
+        sort_by: 'email',
+        sort_order: 'asc',
+        page: 2,
+        page_size: 10,
+        search: 'alice',
+        role: 'Admin',
+        department: 'Security',
+        status: 'ACTIVE',
+      },
+    })
+  })
 
-    const deactivated = await deactivateUser(created.id)
-    expect(deactivated.status).toBe('INACTIVE')
+  it('handles user CRUD, status toggles, role assignment, and self profile updates', async () => {
+    const postSpy = vi.spyOn(api, 'post').mockResolvedValue({ data: { id: 'u1', status: 'ACTIVE' } })
+    const patchSpy = vi.spyOn(api, 'patch').mockResolvedValue({ data: { id: 'u1', full_name: 'Updated' } })
+    const delSpy = vi.spyOn(api, 'delete').mockResolvedValue({ data: { id: 'u1' } })
+    const getSpy = vi.spyOn(api, 'get').mockResolvedValue({ data: { id: 'u1', email: 'u1@abctech.com' } })
 
-    const activated = await activateUser(created.id)
-    expect(activated.status).toBe('ACTIVE')
+    await createUser({
+      email: 'U1@ABCTECH.COM',
+      password: 'ZeroTrust!2026User',
+      fullName: 'User One',
+      department: 'IT',
+      roleIds: ['role-1'],
+    })
+    expect(postSpy).toHaveBeenCalledWith('/users', {
+      email: 'u1@abctech.com',
+      password: 'ZeroTrust!2026User',
+      full_name: 'User One',
+      department: 'IT',
+      status: 'ACTIVE',
+      role_ids: ['role-1'],
+    })
 
-    const withRole = await assignRoleToUser(created.id, 'role-analyst')
-    expect(withRole.roles.map((r) => r.name)).toEqual(['Employee', 'Security Analyst'])
+    await activateUser('u1')
+    expect(postSpy).toHaveBeenCalledWith('/users/u1/activate')
 
-    const withoutRole = await removeRoleFromUser(created.id, 'role-analyst')
-    expect(withoutRole.roles.map((r) => r.name)).toEqual(['Employee'])
+    await deactivateUser('u1')
+    expect(postSpy).toHaveBeenCalledWith('/users/u1/deactivate')
 
-    expect(await deleteUser(created.id)).toBe(true)
+    await assignRoleToUser('u1', 'role-2')
+    expect(postSpy).toHaveBeenCalledWith('/users/u1/roles', { role_id: 'role-2' })
 
-    const profile = await getMyProfile()
-    expect(profile.email).toBe('alice.admin@abctech.com')
-    const savedProfile = await updateMyProfile({ fullName: 'Alice Chief Admin', department: 'Security' })
-    expect(savedProfile.full_name).toBe('Alice Chief Admin')
+    await removeRoleFromUser('u1', 'role-2')
+    expect(delSpy).toHaveBeenCalledWith('/users/u1/roles/role-2')
+
+    await getMyProfile()
+    expect(getSpy).toHaveBeenCalledWith('/users/me/profile')
+
+    await updateMyProfile({ fullName: 'Updated', department: 'Security' })
+    expect(patchSpy).toHaveBeenCalledWith('/users/me/profile', {
+      full_name: 'Updated',
+      department: 'Security',
+    })
+
+    await deleteUser('u1')
+    expect(delSpy).toHaveBeenCalledWith('/users/u1')
   })
 })

@@ -80,9 +80,7 @@ class DashboardService:
         # Events & Alerts & Anomalies
         high_risk_events = int(
             db.scalar(
-                select(func.count(SecurityEvent.id)).where(
-                    SecurityEvent.severity.in_(["HIGH", "CRITICAL"])
-                )
+                select(func.count(SecurityEvent.id)).where(SecurityEvent.severity.in_(["HIGH", "CRITICAL"]))
             )
             or 0
         )
@@ -117,10 +115,7 @@ class DashboardService:
             d.user_id for d in watched_device_rows
         }
         email_by_user = (
-            {
-                u.id: u.email
-                for u in db.scalars(select(User).where(User.id.in_(user_ids))).all()
-            }
+            {u.id: u.email for u in db.scalars(select(User).where(User.id.in_(user_ids))).all()}
             if user_ids
             else {}
         )
@@ -150,9 +145,7 @@ class DashboardService:
                     status=st,
                     count=device_counts[st],
                     percent=(
-                        round((device_counts[st] / registered_devices) * 100)
-                        if registered_devices > 0
-                        else 0
+                        round((device_counts[st] / registered_devices) * 100) if registered_devices > 0 else 0
                     ),
                 )
                 for st in (
@@ -199,9 +192,7 @@ class DashboardService:
         alerts: list[SecurityAlert],
     ) -> dict[str, list[DashboardActivityPoint]]:
         cutoff_30d = now - timedelta(days=30)
-        logins = list(
-            db.scalars(select(LoginHistory).where(LoginHistory.created_at >= cutoff_30d)).all()
-        )
+        logins = list(db.scalars(select(LoginHistory).where(LoginHistory.created_at >= cutoff_30d)).all())
         decisions = list(
             db.scalars(select(AccessRequest).where(AccessRequest.created_at >= cutoff_30d)).all()
         )

@@ -8,7 +8,7 @@ import {
   Loader2,
 } from 'lucide-react'
 import { useState } from 'react'
-import { USER_DEPARTMENTS, USER_STATUSES } from '../../data/usersFallback'
+import { USER_DEPARTMENTS, USER_STATUSES } from '../../config/constants'
 import { cx } from '../../utils/cx'
 import { evaluatePasswordRules, isPasswordStrong } from '../../utils/passwordPolicy'
 import Modal from '../ui/Modal'

@@ -245,8 +245,7 @@ def test_pdp_decision_recording_alerts_and_audit_immutability(sec_env) -> None:
 
     # Cannot re-acknowledge resolved alert -> 409
     assert (
-        client.post(f"/api/security/alerts/{alert_id}/acknowledge", headers=admin_headers).status_code
-        == 409
+        client.post(f"/api/security/alerts/{alert_id}/acknowledge", headers=admin_headers).status_code == 409
     )
 
     # 5. Append-only audit logs: readable via GET, strictly immutable (no DELETE/PATCH/PUT)

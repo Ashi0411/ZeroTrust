@@ -574,9 +574,7 @@ class UserBehaviourAnalyticsService:
             user=user,
         )
 
-    def _to_anomaly_response(
-        self, row: Anomaly, user: AnalyticsUserSummary | None = None
-    ) -> AnomalyResponse:
+    def _to_anomaly_response(self, row: Anomaly, user: AnalyticsUserSummary | None = None) -> AnomalyResponse:
         return AnomalyResponse(
             id=row.id,
             user_id=row.user_id,
@@ -661,9 +659,7 @@ class UserBehaviourAnalyticsService:
             stmt = stmt.where(UserActivity.created_at <= _as_utc(to_date))
         if search and search.strip():
             pattern = f"%{search.strip()}%"
-            user_subq = select(User.id).where(
-                or_(User.email.ilike(pattern), User.full_name.ilike(pattern))
-            )
+            user_subq = select(User.id).where(or_(User.email.ilike(pattern), User.full_name.ilike(pattern)))
             stmt = stmt.where(
                 or_(
                     UserActivity.action.ilike(pattern),
@@ -759,9 +755,7 @@ class UserBehaviourAnalyticsService:
             stmt = stmt.where(Anomaly.resolved_at.is_(None))
         if search and search.strip():
             pattern = f"%{search.strip()}%"
-            user_subq = select(User.id).where(
-                or_(User.email.ilike(pattern), User.full_name.ilike(pattern))
-            )
+            user_subq = select(User.id).where(or_(User.email.ilike(pattern), User.full_name.ilike(pattern)))
             stmt = stmt.where(
                 or_(
                     Anomaly.anomaly_type.ilike(pattern),
@@ -845,9 +839,7 @@ class UserBehaviourAnalyticsService:
                 .limit(25)
             ).all()
         )
-        device_count = int(
-            db.scalar(select(func.count(Device.id)).where(Device.user_id == user.id)) or 0
-        )
+        device_count = int(db.scalar(select(func.count(Device.id)).where(Device.user_id == user.id)) or 0)
 
         success_hours = sorted({_as_utc(r.created_at).hour for r in logins if r.success})
         typical_hours = (
@@ -890,12 +882,8 @@ class UserBehaviourAnalyticsService:
             days = 7
 
         cutoff = now - timedelta(days=days)
-        logins = list(
-            db.scalars(select(LoginHistory).where(LoginHistory.created_at >= cutoff)).all()
-        )
-        activities = list(
-            db.scalars(select(UserActivity).where(UserActivity.created_at >= cutoff)).all()
-        )
+        logins = list(db.scalars(select(LoginHistory).where(LoginHistory.created_at >= cutoff)).all())
+        activities = list(db.scalars(select(UserActivity).where(UserActivity.created_at >= cutoff)).all())
         all_anomalies = list(db.scalars(select(Anomaly)).all())
         window_anomalies = [a for a in all_anomalies if _as_utc(a.detected_at) >= cutoff]
         monitored_users = int(db.scalar(select(func.count(User.id))) or 0)
@@ -960,8 +948,7 @@ class UserBehaviourAnalyticsService:
                 for k, v in bucket_map.items()
             ],
             hourly_activity=[
-                HourlyBucket(hour=k, normal=v["normal"], unusual=v["unusual"])
-                for k, v in hourly_map.items()
+                HourlyBucket(hour=k, normal=v["normal"], unusual=v["unusual"]) for k, v in hourly_map.items()
             ],
             activity_categories=[
                 CategoryCount(category=k, count=v)

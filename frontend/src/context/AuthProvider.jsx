@@ -1,5 +1,4 @@
 import { useCallback, useEffect, useMemo, useState } from 'react'
-import { env } from '../config/env'
 import api, { setApiEventHandlers } from '../services/api'
 import {
   clearAuthTokens,
@@ -9,18 +8,6 @@ import {
 } from '../utils/authStorage'
 import { AuthContext } from './authContext'
 
-const PREVIEW_ADMIN_USER = {
-  id: 'preview-soc-admin',
-  email: 'soc.admin@abctech.local',
-  full_name: 'Security Administrator',
-  department: 'Security Operations',
-  status: 'ACTIVE',
-  mfa_enabled: true,
-  roles: ['Admin', 'Security Analyst'],
-  permissions: ['*'],
-  isPreview: true,
-}
-
 function normalizeRoles(rawRoles) {
   if (!Array.isArray(rawRoles)) return []
   return rawRoles
@@ -28,37 +15,38 @@ function normalizeRoles(rawRoles) {
     .filter(Boolean)
 }
 
-function normalizeUserPayload(payload) {
+function normalizeUserPayload(payload, extras = {}) {
   if (!payload) return null
-  const roles = normalizeRoles(payload.roles)
-  const permissions = Array.isArray(payload.permissions) ? payload.permissions : []
+  const rawUser = payload.user ?? payload
+  const roles = normalizeRoles(rawUser.roles)
+  const permissions = Array.isArray(rawUser.permissions) ? rawUser.permissions : []
   return {
-    id: payload.id,
-    email: payload.email,
-    full_name: payload.full_name ?? payload.fullName ?? payload.name ?? payload.email,
-    department: payload.department ?? null,
-    status: payload.status ?? 'ACTIVE',
-    mfa_enabled: Boolean(payload.mfa_enabled ?? payload.mfaEnabled),
+    id: rawUser.id,
+    email: rawUser.email,
+    full_name: rawUser.full_name ?? rawUser.fullName ?? rawUser.name ?? rawUser.email,
+    department: rawUser.department ?? null,
+    status: rawUser.status ?? 'ACTIVE',
+    mfa_enabled: Boolean(rawUser.mfa_enabled ?? rawUser.mfaEnabled),
     roles,
     permissions,
+    session_id: extras.session_id ?? payload.session_id ?? null,
+    mfa_verified: Boolean(extras.mfa_verified ?? payload.mfa_verified ?? false),
     isPreview: false,
   }
 }
 
 export default function AuthProvider({ children }) {
-  const [user, setUser] = useState(() => (env.useApi ? null : PREVIEW_ADMIN_USER))
-  const [isLoading, setIsLoading] = useState(() => Boolean(env.useApi && getAccessToken()))
+  const [user, setUser] = useState(null)
+  const [isLoading, setIsLoading] = useState(() => Boolean(getAccessToken()))
   const [authError, setAuthError] = useState(null)
 
   const refreshProfile = useCallback(async () => {
-    if (!env.useApi) {
-      setUser(PREVIEW_ADMIN_USER)
-      setIsLoading(false)
-      return PREVIEW_ADMIN_USER
-    }
-
     const response = await api.get('/auth/me')
-    const normalized = normalizeUserPayload(response.data)
+    const data = response.data ?? {}
+    const normalized = normalizeUserPayload(data.user ?? data, {
+      session_id: data.session_id,
+      mfa_verified: data.mfa_verified,
+    })
     setUser(normalized)
     setAuthError(null)
     return normalized
@@ -67,10 +55,8 @@ export default function AuthProvider({ children }) {
   useEffect(() => {
     setApiEventHandlers({
       onUnauthorized: (err) => {
-        if (env.useApi) {
-          setUser(null)
-          setAuthError(err?.message || 'Session expired. Please sign in again.')
-        }
+        setUser(null)
+        setAuthError(err?.message || 'Session expired. Please sign in again.')
       },
     })
 
@@ -80,14 +66,20 @@ export default function AuthProvider({ children }) {
   }, [])
 
   useEffect(() => {
-    if (!env.useApi || !getAccessToken()) return undefined
+    if (!getAccessToken()) return undefined
 
     let active = true
     api
       .get('/auth/me')
       .then((response) => {
         if (!active) return
-        setUser(normalizeUserPayload(response.data))
+        const data = response.data ?? {}
+        setUser(
+          normalizeUserPayload(data.user ?? data, {
+            session_id: data.session_id,
+            mfa_verified: data.mfa_verified,
+          }),
+        )
         setAuthError(null)
       })
       .catch(() => {
@@ -105,24 +97,8 @@ export default function AuthProvider({ children }) {
   }, [])
 
   const login = useCallback(
-    async ({ email, password, simulateMfa = false }) => {
+    async ({ email, password }) => {
       setAuthError(null)
-      if (!env.useApi) {
-        if (simulateMfa) {
-          return {
-            mfaRequired: true,
-            mfaToken: `preview-mfa-token-${Date.now()}`,
-            user: null,
-          }
-        }
-        const preview = {
-          ...PREVIEW_ADMIN_USER,
-          email: email || PREVIEW_ADMIN_USER.email,
-        }
-        setUser(preview)
-        return { mfaRequired: false, user: preview }
-      }
-
       const response = await api.post('/auth/login', { email, password })
       const data = response.data ?? {}
 
@@ -146,24 +122,8 @@ export default function AuthProvider({ children }) {
   )
 
   const completeMfaLogin = useCallback(
-    async ({ mfaToken, otpCode = '', recoveryCode = '', email = '' }) => {
+    async ({ mfaToken, otpCode = '', recoveryCode = '' }) => {
       setAuthError(null)
-      if (!env.useApi) {
-        if (!otpCode.trim() && !recoveryCode.trim()) {
-          throw new Error('Enter a 6-digit TOTP code or a recovery code.')
-        }
-        if (otpCode.trim() && !/^\d{6}$/.test(otpCode.trim())) {
-          throw new Error('Authenticator code must be 6 digits.')
-        }
-        const preview = {
-          ...PREVIEW_ADMIN_USER,
-          email: email || PREVIEW_ADMIN_USER.email,
-          mfa_enabled: true,
-        }
-        setUser(preview)
-        return preview
-      }
-
       const payload = { mfa_token: mfaToken }
       if (otpCode.trim()) payload.otp_code = otpCode.trim()
       if (recoveryCode.trim()) payload.recovery_code = recoveryCode.trim()
@@ -174,7 +134,9 @@ export default function AuthProvider({ children }) {
         accessToken: data.access_token ?? data.accessToken,
         refreshToken: data.refresh_token ?? data.refreshToken,
       })
-      const hydrated = data.user ? normalizeUserPayload(data.user) : await refreshProfile()
+      const hydrated = data.user
+        ? normalizeUserPayload(data.user, { mfa_verified: true })
+        : await refreshProfile()
       setUser(hydrated)
       return hydrated
     },
@@ -198,7 +160,7 @@ export default function AuthProvider({ children }) {
 
   const logout = useCallback(async () => {
     const refreshToken = getRefreshToken()
-    if (env.useApi && (getAccessToken() || refreshToken)) {
+    if (getAccessToken() || refreshToken) {
       try {
         await api.post('/auth/logout', refreshToken ? { refresh_token: refreshToken } : {})
       } catch {
@@ -238,8 +200,10 @@ export default function AuthProvider({ children }) {
       roles: user?.roles ?? [],
       permissions: user?.permissions ?? [],
       mfaEnabled: Boolean(user?.mfa_enabled),
+      sessionId: user?.session_id ?? null,
+      mfaVerified: Boolean(user?.mfa_verified),
       isAuthenticated: Boolean(user),
-      isPreviewMode: !env.useApi,
+      isPreviewMode: false,
       isLoading,
       authError,
       setAuthError,

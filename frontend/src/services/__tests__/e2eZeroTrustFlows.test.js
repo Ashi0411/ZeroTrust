@@ -1,90 +1,70 @@
-import { beforeEach, describe, expect, it } from 'vitest'
+import { afterEach, describe, expect, it, vi } from 'vitest'
+import api from '../api'
 import { verifyStepUpMfa } from '../mfaService'
-import {
-  accessProtectedResource,
-  listAccessRequests,
-  requestResourceAccess,
-  resetFallbackPolicyAccessStore,
-} from '../policyAccessService'
+import { accessProtectedResource, requestResourceAccess } from '../policyAccessService'
 
-describe('End-to-End Zero Trust UI Decision Scenarios (Prompt 14)', () => {
-  beforeEach(() => {
-    resetFallbackPolicyAccessStore()
+describe('End-to-end Zero Trust frontend API flow (STEP_UP_MFA -> OTP -> ALLOW -> PEP)', () => {
+  afterEach(() => {
+    vi.restoreAllMocks()
   })
 
-  it('Scenario 1: Normal session + trusted context + allowed resource -> ALLOW', async () => {
-    const decision = await requestResourceAccess({
-      resourceId: 'res-project-portal',
-      currentUser: {
-        id: 'emp-1',
-        email: 'devon@abctech.com',
-        full_name: 'Devon Employee',
-        roles: ['Employee'],
-        status: 'ACTIVE',
+  it('completes STEP_UP_MFA challenge with fresh OTP and re-evaluates to ALLOW', async () => {
+    const postSpy = vi
+      .spyOn(api, 'post')
+      .mockResolvedValueOnce({
+        data: {
+          decision: 'STEP_UP_MFA',
+          access_request_id: 'req-101',
+          risk_score: 45,
+          risk_level: 'MEDIUM',
+          reasons: ['Medium risk requires Step-Up MFA.'],
+        },
+      })
+      .mockResolvedValueOnce({
+        data: {
+          step_up_token: 'live-step-up-jwt',
+          expires_in: 300,
+        },
+      })
+      .mockResolvedValueOnce({
+        data: {
+          decision: 'ALLOW',
+          access_request_id: 'req-102',
+          step_up_verified: true,
+        },
+      })
+
+    const getSpy = vi.spyOn(api, 'get').mockResolvedValueOnce({
+      data: {
+        resource: { id: 'res-docs', name: 'Internal Confidential Documents' },
+        portal_data: { organization: 'ABC Technologies' },
       },
     })
 
-    expect(decision.decision).toBe('ALLOW')
-    expect(decision.risk_level).toBe('LOW')
-
-    const portal = await accessProtectedResource('res-project-portal')
-    expect(portal.resource.name).toBe('Project Management Portal')
-  })
-
-  it('Scenario 2: High-sensitivity resource -> STEP_UP_MFA -> OTP -> re-evaluation -> ALLOW', async () => {
-    const managerUser = {
-      id: 'mgr-1',
-      email: 'mira.chen@abctech.com',
-      full_name: 'Mira Chen',
-      roles: ['Manager'],
-      status: 'ACTIVE',
-    }
-
-    const challenge = await requestResourceAccess({
-      resourceId: 'res-finance-portal',
-      currentUser: managerUser,
-    })
-    expect(challenge.decision).toBe('STEP_UP_MFA')
-    expect(challenge.access_request_id).toBeTruthy()
+    const first = await requestResourceAccess({ resourceId: 'res-docs' })
+    expect(first.decision).toBe('STEP_UP_MFA')
 
     const stepUp = await verifyStepUpMfa({
-      accessRequestId: challenge.access_request_id,
-      otpCode: '654321',
+      accessRequestId: first.access_request_id,
+      otpCode: '123456',
     })
-    expect(stepUp.step_up_token).toBeTruthy()
+    expect(stepUp.step_up_token).toBe('live-step-up-jwt')
 
-    const reevaluated = await requestResourceAccess({
-      resourceId: 'res-finance-portal',
+    const second = await requestResourceAccess({
+      resourceId: 'res-docs',
       stepUpToken: stepUp.step_up_token,
-      currentUser: managerUser,
     })
-    expect(reevaluated.decision).toBe('ALLOW')
-    expect(reevaluated.step_up_verified).toBe(true)
-  })
-
-  it('Scenario 3: Unauthorized role / strict high-risk resource -> DENY (never bypassed by MFA)', async () => {
-    const employeeUser = {
-      id: 'emp-2',
-      email: 'lars.berg@abctech.com',
-      full_name: 'Lars Berg',
-      roles: ['Employee'],
-      status: 'ACTIVE',
-    }
-
-    // Even if user supplies a fresh step_up_token, unauthorized department/role is hard-DENIED
-    const stepUp = await verifyStepUpMfa({ otpCode: '111222' })
-    const denied = await requestResourceAccess({
-      resourceId: 'res-confidential-docs',
-      stepUpToken: stepUp.step_up_token,
-      currentUser: employeeUser,
-    })
-
-    expect(denied.decision).toBe('DENY')
-    expect(denied.reasons.length).toBeGreaterThan(0)
-
-    const history = await listAccessRequests({ decision: 'DENY', page: 1, pageSize: 20 })
-    expect(history.items.some((item) => item.id === denied.id && item.decision === 'DENY')).toBe(
-      true,
+    expect(second.decision).toBe('ALLOW')
+    expect(postSpy).toHaveBeenLastCalledWith(
+      '/access/request',
+      { resource_id: 'res-docs', step_up_token: 'live-step-up-jwt' },
+      { headers: { 'X-Step-Up-Token': 'live-step-up-jwt' } },
     )
+
+    const portal = await accessProtectedResource('res-docs', stepUp.step_up_token)
+    expect(getSpy).toHaveBeenCalledWith('/resources/res-docs/access', {
+      headers: { 'X-Step-Up-Token': 'live-step-up-jwt' },
+    })
+    expect(portal.portal_data.organization).toBe('ABC Technologies')
   })
 })

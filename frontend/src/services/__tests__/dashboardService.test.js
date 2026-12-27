@@ -109,6 +109,16 @@ describe('Live Main Dashboard service (/api/dashboard/stats & role-aware loaders
           },
         })
       }
+      if (url === '/resources') {
+        return Promise.resolve({
+          data: [
+            { id: 'res-1', code: 'project-portal', name: 'Project Management Portal', sensitivity: 'LOW' },
+          ],
+        })
+      }
+      if (url === '/access/requests') {
+        return Promise.resolve({ data: { items: [], total: 0, page: 1, page_size: 10, total_pages: 0 } })
+      }
       return Promise.reject(new Error(`Unexpected URL ${url}`))
     })
 

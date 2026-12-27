@@ -54,14 +54,14 @@ export default function ForgotPasswordPage() {
             <span>{result.message}</span>
           </div>
 
-          {result.dev_reset_token && (
+          {result.demo_reset_token && (
             <div className="rounded-lg border border-amber-400/30 bg-amber-400/10 px-3.5 py-3 text-xs text-amber-200">
               <p className="font-semibold">Dev-only simulated delivery token:</p>
               <p className="mt-1 break-all font-mono text-[11px] text-ink">
-                {result.dev_reset_token}
+                {result.demo_reset_token}
               </p>
               <Link
-                to={`/reset-password?token=${encodeURIComponent(result.dev_reset_token)}`}
+                to={`/reset-password?token=${encodeURIComponent(result.demo_reset_token)}`}
                 className="mt-2 inline-block font-medium text-cyan-300 hover:text-cyan-200"
               >
                 Continue to reset password →

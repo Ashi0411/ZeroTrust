@@ -113,7 +113,7 @@ export default function MfaSetupPage() {
       setStatusData({
         mfa_enabled: true,
         method_type: 'TOTP',
-        recovery_codes_remaining: (res.recovery_codes ?? []).length,
+        remaining_recovery_codes: (res.recovery_codes ?? []).length,
       })
       setMfaEnabledState(true)
       notify({
@@ -143,7 +143,7 @@ export default function MfaSetupPage() {
       setDisablePassword('')
       setDisableOtp('')
       setRecoveryCodes([])
-      setStatusData({ mfa_enabled: false, method_type: null, recovery_codes_remaining: 0 })
+      setStatusData({ mfa_enabled: false, method_type: null, remaining_recovery_codes: 0 })
       setMfaEnabledState(false)
       notify({
         tone: 'warning',
@@ -227,7 +227,7 @@ export default function MfaSetupPage() {
               </p>
               <p className="mt-1 text-xs text-muted">
                 {enabled
-                  ? `Method: ${statusData.method_type || 'TOTP'} · Recovery codes remaining: ${statusData.recovery_codes_remaining ?? 0}`
+                  ? `Method: ${statusData.method_type || 'TOTP'} · Recovery codes remaining: ${statusData.remaining_recovery_codes ?? 0}`
                   : 'Enroll a TOTP authenticator app so you can satisfy Zero Trust Step-Up MFA challenges.'}
               </p>
             </div>

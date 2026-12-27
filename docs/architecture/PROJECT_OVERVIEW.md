@@ -46,7 +46,7 @@ This exposes organizations to credential compromise, unmanaged or lost endpoints
 1. **HR Management Portal** (`hr-portal` · `MEDIUM`)
 2. **Finance Management Portal** (`finance-portal` · `HIGH`)
 3. **IT Administration Portal** (`it-admin-portal` · `CRITICAL`)
-4. **Internal Confidential Documents** (`confidential-docs` · `CRITICAL`)
+4. **Internal Confidential Documents** (`internal-documents` · `CRITICAL`)
 5. **Project Management Portal** (`project-portal` · `LOW`)
 
 ---
@@ -75,8 +75,9 @@ ZeroTrust ships with **4 canonical seeded roles** defined in `INTEGRATION_CONTRA
 ## 7. Honest Scope & Known Limitations
 
 - **Browser-Only Device Posture (`is_simulated: true`)**: Web browsers cannot inspect native OS disk encryption (BitLocker/FileVault), EDR/antivirus agents, TPM attestation, or host firewalls without a native endpoint agent. ZeroTrust captures real HTTP/browser metadata (`User-Agent`, OS/browser hints, IP, persistent `X-Device-Id`) and flags simulated posture checks explicitly with `is_simulated: true` in both API payloads and UI badges.
-- **Deterministic Rule-Based Scoring & UBA (Not ML)**: Both the 0–100 Risk Assessment Engine and User Behaviour Analytics (`rule_based_uba_v1`) use transparent, auditable, rule-based thresholds rather than black-box machine learning models.
-- **Dev-Mode Simulated Password Reset Delivery**: Email delivery is not bound to an external SMTP provider; password reset uses a development-mode simulated delivery flow (never leaking raw tokens in production mode).
+- **IP-Based Approximate Location**: Unusual location checks use IP subnet-change heuristics (`/24` IPv4 / `/64` IPv6) rather than commercial GeoIP databases or GPS coordinates.
+- **Deterministic Rule-Based Scoring & UBA (Not ML)**: Both the 0–100 Risk Assessment Engine (`rule_based_prototype_v1`) and User Behaviour Analytics (`rule_based_uba_v1`) use transparent, auditable, rule-based thresholds rather than trained machine learning models.
+- **Dev-Mode Simulated Password Reset Delivery**: Email delivery is not bound to an external SMTP provider; password reset emits `demo_reset_token` only when `APP_ENV=development` and `DEBUG=true` (safely suppressed when `DEBUG=false` or in production).
 
 ---
 
